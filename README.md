@@ -95,6 +95,7 @@ core が**読む**値だけを option にしている (`modules/common/options.n
 |---|---|---|
 | `dotfiles.onePassword.enable` | macOS では `true` | 1Password の SSH agent を ssh の認証と git の署名に使う |
 | `dotfiles.git.signingKeyName` | `null` | 署名に使う鍵の、1Password の項目名 (下の「コミット署名」)。`null` なら署名の設定を出力しない。空文字列は受け付けない |
+| `dotfiles.git.unattendedSigningKey` | `null` | 無人の署名に使う鍵のファイルの、ホームからの相対パス (下の「無人の署名」)。`/` と `~` で始まる値と、`..` の要素を含む値は受け付けない |
 
 `dotfiles.git.signingKey` (公開鍵の文字列) は廃止した。与えた構成は、`signingKeyName` へ移すよう
 案内するメッセージで評価に失敗する。
@@ -110,6 +111,7 @@ core のモジュールが正しく動くために、利用側の宣言に頼っ
 | Ghostty の設定 (`package = null`、`font-family`) | Ghostty 本体と 2 つのフォント。core の Homebrew のリストにあるが、効くのは `homebrew.enable = true` のときだけ |
 | 1Password の SSH agent と `op-ssh-sign` | 1Password のアプリ (同上) と、その SSH agent の有効化 |
 | 署名鍵を項目名で選ぶ (`dotfiles.git.signingKeyName`) | 署名する Mac と、ssh の接続元のどれの 1Password にも、その名前の SSH Key の項目が**ちょうど 1 つ**あり、SSH agent がその鍵を出していること |
+| 無人の署名 (`dotfiles.git.unattendedSigningKey`) | 鍵のファイル (パスフレーズなしの秘密鍵と `.pub`) を手で作り、署名を検証する側 (GitHub なら Signing Key) に登録すること。どのプロセスに環境変数 `DOTFILES_GIT_UNATTENDED_SIGNING=1` を立てるかも利用側が決める |
 | 対話 zsh の補完の初期化 (`compinit`) は home-manager の `~/.zshrc` の 1 回だけ。`darwinModules.default` が nix-darwin の全ユーザー向けの `compinit` を止める | home-manager の darwin モジュールの読み込み (1 行目と同じ)。**home-manager を使わないアカウントの対話 zsh には、補完の初期化が無い** |
 | `ssh/rc` は、生きているリンクの先が所有者の端末の agent であることを前提に張り替える | **agent を転送する先は、所有者の端末に限る** (`programs.ssh.settings.<host>.ForwardAgent`)。core は転送を有効にしない |
 
@@ -396,6 +398,42 @@ git が必ず添える文言で、これに従って `user.signingkey` を設定
 | ssh-add -L が終了コード N で失敗した | 添えられた `ssh-add` のエラー |
 
 「見た agent」で、その Mac の 1Password と転送された agent のどちらを見たかが分かる。
+
+### 無人の署名
+
+席を外している間も動く自動化のプロセス (コーディングのエージェントなど) は、1Password の承認を
+押せないので、上の経路では署名で止まる。`dotfiles.git.unattendedSigningKey` に鍵のファイルの場所を
+与えると、環境変数 `DOTFILES_GIT_UNATTENDED_SIGNING=1` が立ったプロセスだけが、そのファイルの鍵で
+**承認なしに**署名する。1Password と画面がロックしていても署名できる (実測)。
+
+- **環境変数はスイッチで、値で鍵の場所は与えられない。** 場所は評価のときにスクリプトに埋め込む。
+  値で場所を与えられると、名前による選択を `user.signingkey` と同じように迂回できるため。
+- 鍵は利用側が手で作り、Nix の宣言に入れない (鍵の中身は store に入らない)。
+  秘密鍵を option のパスに、公開鍵を同じパスに `.pub` を付けて置く。
+
+  ```sh
+  mkdir -m 700 -p ~/.ssh/<dir>
+  ssh-keygen -t ed25519 -N '' -C <鍵の名前> -f ~/.ssh/<dir>/id_ed25519
+  ```
+
+- 公開鍵を、署名を検証する側に登録する。GitHub では Settings → SSH and GPG keys に **Signing Key** として
+  足すと、コミットもタグも Verified になる (実測)。
+- スイッチは ssh 越しかどうかの判定より先に見る。ssh 越しのシェルや herdr のペインでも、ファイルの鍵で署名する。
+- スイッチが立っていても鍵のファイルのどちらかが無いと、次のように知らせて、上の 1Password の経路で署名する。
+  鍵を置いていない Mac で同じ設定を使っても、今までどおりに動く。
+
+  ```
+  git-ssh-signing-key: 無人の署名の鍵が無いので、1Password の経路で署名する (見た場所: … と ….pub)
+  ```
+
+- スイッチが立っていないプロセス (所有者の手の操作) は、鍵のファイルがあっても今までどおり 1Password で署名する。
+- 署名の検証 (`git verify-commit`、`git log --show-signature`) は、スイッチの有無で変わらない。
+- option が `null` のときは環境変数を無視し、生成物もこの経路を持たない版と同じになる。
+
+**鍵のファイルを読めるプロセスと、スイッチを立てられるプロセスなら、どれでも承認なしに署名できる。**
+この性質を受け入れられる環境でだけ使う。止めるときは、検証する側 (GitHub) から公開鍵を消し、鍵のファイルを消す
+(消すと、スイッチの立ったプロセスも 1Password の経路に戻る)。GitHub は、公開鍵を消す前に Verified と判定した
+コミットを、消した後も Verified のまま残す。
 
 ### 移行 (`signingKey` から)
 

@@ -15,6 +15,97 @@ let
   # (否定形で引用の文脈も違うので別に書く)、ssh/rc、terminal.nix。
   isForwarded = ''[ -S "$SSH_AUTH_SOCK" ] && { [ -n "$SSH_CONNECTION" ] || [ "$SSH_AUTH_SOCK" = "$HOME/.ssh/agent-forward.sock" ]; }'';
 
+  # 無人の署名 (unattended-git-signing)。環境変数 DOTFILES_GIT_UNATTENDED_SIGNING が 1 の
+  # プロセスは、利用側が dotfiles.git.unattendedSigningKey で与えたファイルの鍵で、
+  # 1Password の承認なしに署名する。席を外している間も動く自動化のプロセスのための経路。
+  #
+  # 環境変数はスイッチで、値で鍵の場所を与えられない。場所を与えられると、名前による
+  # 選択を user.signingkey と同じように迂回できるので、場所は評価のときに埋め込む。
+  #
+  # 下の 2 つのスクリプトは、同じ判定 (unattendedReady) を埋め込んで共有する。判定が
+  # ずれると、keyCommand が返す公開鍵と、signProgram が署名する鍵が食い違う。
+  # 判定は isForwarded より先に行う (自動化のプロセスは ssh 越しのシェルでも動く)。
+  #
+  # option が null のときは、2 つのスクリプトの本文に何も足さない。生成物 (drvPath) は
+  # この経路を持たない版と同じになる。
+  unattendedKey = cfg.git.unattendedSigningKey;
+
+  # 鍵の場所を "$HOME/…" で組む。git は keyCommand をシェルを通さずに実行するので
+  # (下の keyCommand の注記)、$HOME はスクリプトの中で展開する。
+  unattendedKeyLine = ''
+    unattended_key="$HOME/"${lib.escapeShellArg (toString unattendedKey)}
+  '';
+
+  unattendedReady = ''[ "''${DOTFILES_GIT_UNATTENDED_SIGNING:-}" = 1 ] && [ -f "$unattended_key" ] && [ -f "$unattended_key.pub" ]'';
+
+  # keyCommand の先頭に足す部分。鍵が揃っていれば .pub の種類と本体を返して終わる。
+  # スイッチが立っていて鍵が揃っていないときは、知らせを出して 1Password の経路へ進む
+  # (知らせは keyCommand だけが出す。signProgram は黙って既存の経路へ進む。署名の
+  # たびに 2 回出さないため)。
+  unattendedKeyCommand = lib.optionalString (unattendedKey != null) ''
+    ${unattendedKeyLine}
+    if ${unattendedReady}; then
+      read -r unattended_type unattended_body _ <"$unattended_key.pub" || true
+      if [ -z "$unattended_type" ] || [ -z "$unattended_body" ]; then
+        printf 'git-ssh-signing-key: 無人の署名の公開鍵を読めない: %s.pub\n' "$unattended_key" >&2
+        printf '  user.signingkey を設定して回避しないこと (名前による鍵の選択が黙って外れる)。\n' >&2
+        exit 1
+      fi
+      printf 'key::%s %s\n' "$unattended_type" "$unattended_body"
+      exit 0
+    fi
+    if [ "''${DOTFILES_GIT_UNATTENDED_SIGNING:-}" = 1 ]; then
+      printf 'git-ssh-signing-key: 無人の署名の鍵が無いので、1Password の経路で署名する (見た場所: %s と %s.pub)\n' \
+        "$unattended_key" "$unattended_key" >&2
+    fi
+
+  '';
+
+  # signProgram の先頭に足す部分。git は keyCommand が返した `key::` の鍵に対して
+  #   -Y sign -n git -f <公開鍵の一時ファイル> -U <バッファ>
+  # の形で呼ぶ (実測)。-U があると ssh-keygen は agent に鍵を探す ("Couldn't find key in
+  # agent?") ので、-f を秘密鍵のパスに差し替え、-U を外す。ssh-keygen は秘密鍵のファイル
+  # だけで署名し、agent にも 1Password にも問い合わせない。
+  #
+  # git は同じプログラムを検証 (-Y find-principals、-Y verify、-Y check-novalidate) にも
+  # 使い、そこでの -f は allowed signers のファイルなので、-Y sign 以外は手を加えずに
+  # 既存の経路へ渡す。
+  unattendedSignProgram = lib.optionalString (unattendedKey != null) ''
+    ${unattendedKeyLine}
+    if ${unattendedReady}; then
+      is_sign=
+      prev=
+      for arg in "$@"; do
+        if [ "$prev" = -Y ] && [ "$arg" = sign ]; then is_sign=1; fi
+        prev=$arg
+      done
+      if [ -n "$is_sign" ]; then
+        args=()
+        swap=
+        swapped=
+        for arg in "$@"; do
+          if [ -n "$swap" ]; then
+            args+=("$unattended_key")
+            swap=
+            swapped=1
+            continue
+          fi
+          case $arg in
+            -f) swap=1; args+=("$arg") ;;
+            -U) ;;
+            *) args+=("$arg") ;;
+          esac
+        done
+        if [ -z "$swapped" ]; then
+          printf 'git-ssh-sign: -Y sign の引数に -f <鍵> が無いので、無人の鍵で署名できない: %s\n' "$*" >&2
+          exit 1
+        fi
+        exec /usr/bin/ssh-keygen "''${args[@]}"
+      fi
+    fi
+
+  '';
+
   # 署名プログラムのラッパー (remote-agent-forwarding)。ssh 越しのシェルでは
   # op-ssh-sign を使わず、転送された agent (SSH_AUTH_SOCK) で ssh-keygen が
   # 署名する。op-ssh-sign は自機の 1Password に問い合わせるため、そのままでは
@@ -27,12 +118,12 @@ let
   # 書き出す) を渡されると SSH_AUTH_SOCK の agent で署名する。秘密鍵のファイルは要らない。
   #
   # op-ssh-sign のパスは macOS 固有なので、使われるのは下の gate の内側だけ。
-  signProgram = pkgs.writeShellScript "git-ssh-sign" ''
+  signProgram = pkgs.writeShellScript "git-ssh-sign" (unattendedSignProgram + ''
     if ${isForwarded}; then
       exec /usr/bin/ssh-keygen "$@"
     fi
     exec ${onePasswordPaths.signProgram} "$@"
-  '';
+  '');
 
   # 署名鍵を選ぶスクリプト (select-signing-key-by-name)。git が gpg.ssh.defaultKeyCommand
   # として署名のたびに実行し、出力の 1 行目 (`key::<種類> <本体>`) を署名鍵にする。
@@ -58,7 +149,7 @@ let
   # 失敗したときは非 0 で終わり、git はコミットを作らない。git の最後の行
   # (user.signingKey needs to be set) を見て user.signingkey を設定すると、この仕組みを
   # 黙って迂回するので、どのメッセージにもそれをしないよう添える。
-  keyCommand = pkgs.writeShellScript "git-ssh-signing-key" ''
+  keyCommand = pkgs.writeShellScript "git-ssh-signing-key" (unattendedKeyCommand + ''
     name=${lib.escapeShellArg (toString cfg.git.signingKeyName)}
 
     if ${isForwarded}; then
@@ -137,7 +228,7 @@ let
       *) fail "agent にその名前の鍵が $count 本ある。どれでも署名しない。" \
            "同じ名前の項目を 1 つにする (使わない方の名前を変える)。" ;;
     esac
-  '';
+  '');
 
   # 署名の設定を出力するか。1Password を使わないホスト、または名前を与えない利用側では
   # 出力しない (commit.gpgsign だけが入るとコミットが失敗する)。

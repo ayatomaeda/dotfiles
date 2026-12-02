@@ -1,6 +1,6 @@
 # 利用側の構成の手引き
 
-最終照合: 2026-11-12
+最終照合: 2026-12-02
 
 この文書は、core (このリポジトリ) を flake の input にする**利用側のリポジトリ**の作り方と運用を、所有者の家の
 構成 (private) を情報源にして書いたもの。各節は、家で採っている形、その理由 (退けた案や実測で踏んだ失敗)、
@@ -216,6 +216,8 @@ CI は対象を宣言から取り出す (`builtins.attrNames`) ので、ホス�
   };
 
   dotfiles.git.signingKeyName = "<項目名>";
+  # 無人の署名の鍵 (エージェントを置く Mac でだけファイルを作る)。
+  dotfiles.git.unattendedSigningKey = ".ssh/<dir>/id_ed25519";
 
   programs.ssh.settings = {
     # 所有者の Mac どうしだけが agent を転送する。
@@ -230,6 +232,20 @@ CI は対象を宣言から取り出す (`builtins.attrNames`) ので、ホス�
 - **git の identity** は GitHub の noreply のアドレス。
 - **署名鍵** は 1Password の項目名で指す。公開鍵の写しは置かない
   ([`README.md` の「コミット署名」](../README.md#コミット署名))。
+- **無人の署名** は、エージェントが席を外している間も署名できるようにするためのもの
+  ([`README.md` の「無人の署名」](../README.md#無人の署名))。家の形は次のとおり。
+  - 鍵はエージェントを動かす Mac 1 台にだけ、手で作る (パスフレーズなし、権限 600)。ほかの Mac では、
+    スイッチが立っても鍵が無いので、知らせを出して 1Password で署名する。
+  - スイッチ `DOTFILES_GIT_UNATTENDED_SIGNING=1` と `GIT_SSH_COMMAND` は、**エージェントの設定の環境変数**にだけ置く。
+    シェルの環境 (`home.sessionVariables`) と git の設定に置くと、所有者の手の署名と push まで承認なしになる。
+  - 同じ鍵を GitHub に Signing Key と Authentication Key の両方で登録し、エージェントの git の ssh は
+    `GIT_SSH_COMMAND` の小さなスクリプトでその鍵に固定する。スクリプトは、鍵のファイル (秘密鍵と `.pub`) が
+    揃っていれば `ssh -o IdentityAgent=none -o IdentitiesOnly=yes -i <鍵>` で接続し、揃っていなければ素の `ssh` に任せる。
+    `IdentityAgent=none` が無いと、1Password の agent や転送された agent の鍵が先に出て、承認で止まる。
+    git が ssh の種類を名前で決められるように `GIT_SSH_VARIANT=ssh` も置く。
+  - 止めるときは、GitHub の 2 つの鍵と、手元の鍵のファイルを消す。GitHub の鍵だけを消すと、エージェントの push は
+    `IdentityAgent=none` のまま失敗し、1Password に戻らない。
+  - 鍵のファイルを読めるプロセスなら、どれでも承認なしに署名と push ができる。家はこれを受け入れている。
 - **authorized keys** は `keys/` の公開鍵ファイルを `openssh.authorizedKeys.keyFiles` で読む。家では署名と同じ鍵だが、
   署名の設定とは独立している。switch を `op` (1Password の CLI) に依存させないために、ファイルで持つ。
 - **ssh の接続先** は `programs.ssh.settings`。
@@ -437,7 +453,8 @@ PR の本文は lock のコミットの本文、token の優先順位、`GITHUB_
 ## 7. 秘密の扱い
 
 - **秘密 (SSH の秘密鍵、API トークン、kubeconfig の client-secret) は private のリポジトリにも置かない。** 秘密鍵は
-  1Password の SSH agent が持ち、リポジトリには公開鍵だけを置く。
+  1Password の SSH agent が持ち、リポジトリには公開鍵だけを置く。例外は無人の署名の鍵 (上の「値の置き方」) で、
+  ファイルとして手元に置くが、これもリポジトリと Nix の宣言には入れない (宣言するのは場所だけ)。
 - **Nix の store は誰でも読める。** 宣言に書いた値は store に入る。
 - 家は、エージェントが使う外部サービス (MCP のサーバー) のキーを 1 つ、**秘密として扱わない**と判断して家のリポジトリと store に置いている (漏れて起きるのは
   無料枠の消費だけ)。値は別のファイルに分けて宣言から読み (ファイルの中身は宣言に写さない)、エージェントが宣言を読むたびに値が
