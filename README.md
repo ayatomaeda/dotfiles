@@ -426,6 +426,10 @@ git が必ず添える文言で、これに従って `user.signingkey` を設定
   git-ssh-signing-key: 無人の署名の鍵が無いので、1Password の経路で署名する (見た場所: … と ….pub)
   ```
 
+- 秘密鍵から導いた公開鍵と `.pub` が一致しないとき (片方だけを作り直した、秘密鍵にパスフレーズがある) は、
+  1Password に戻らずに止まる。`ssh-keygen -y -f <鍵> > <鍵>.pub` で `.pub` を作り直す。
+- `signingKeyName` も与える。無人の署名は 1Password の署名の設定の中の経路で、`signingKeyName` が無いと
+  (または `onePassword.enable` が false だと) 評価に失敗する。
 - スイッチが立っていないプロセス (所有者の手の操作) は、鍵のファイルがあっても今までどおり 1Password で署名する。
 - 署名の検証 (`git verify-commit`、`git log --show-signature`) は、スイッチの有無で変わらない。
 - option が `null` のときは環境変数を無視し、生成物もこの経路を持たない版と同じになる。

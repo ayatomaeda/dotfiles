@@ -51,6 +51,17 @@ let
         printf '  user.signingkey を設定して回避しないこと (名前による鍵の選択が黙って外れる)。\n' >&2
         exit 1
       fi
+      # 秘密鍵から導いた公開鍵と .pub を比べる。食い違うと、git に返す公開鍵と signProgram が
+      # 署名する鍵がずれ、検証する側で Unverified になる。空のパスフレーズ (-P "") を渡して問わせない
+      # (パスフレーズ付きの鍵は無人の署名に使えないので、ここで止める)。
+      unattended_derived=$(/usr/bin/ssh-keygen -y -P "" -f "$unattended_key" 2>/dev/null) || unattended_derived=
+      read -r unattended_derived_type unattended_derived_body _ <<<"$unattended_derived" || true
+      if [ "$unattended_derived_type $unattended_derived_body" != "$unattended_type $unattended_body" ]; then
+        printf 'git-ssh-signing-key: 無人の署名の秘密鍵と公開鍵が一致しない (または秘密鍵にパスフレーズがある): %s\n' "$unattended_key" >&2
+        printf '  %s.pub を秘密鍵から作り直す: ssh-keygen -y -f %s > %s.pub\n' "$unattended_key" "$unattended_key" "$unattended_key" >&2
+        printf '  user.signingkey を設定して回避しないこと (名前による鍵の選択が黙って外れる)。\n' >&2
+        exit 1
+      fi
       printf 'key::%s %s\n' "$unattended_type" "$unattended_body"
       exit 0
     fi
@@ -341,5 +352,17 @@ in
         programs.git.signing.key、programs.git.includes の contents.user.signingkey の
         宣言を消す。
       '';
-    };
+    }
+    # 無人の署名は、署名の設定 (signing) の中の経路なので、署名の設定を出力しない構成で
+    # option だけを与えても何も起きない。黙って署名なしにならないよう、評価で止める。
+    ++ [
+      {
+        assertion = unattendedKey == null || signing;
+        message = ''
+          dotfiles.git.unattendedSigningKey を与えたが、署名の設定を出力しない構成になっている
+          (dotfiles.git.signingKeyName が null か、dotfiles.onePassword.enable が false)。
+          無人の署名は 1Password の署名の設定の中の経路なので、signingKeyName も与える。
+        '';
+      }
+    ];
 }
