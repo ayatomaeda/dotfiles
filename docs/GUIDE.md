@@ -96,6 +96,15 @@ delta の画面は `less` なので、`q` で終了、`/` で検索、`n` / `N` 
 続く `user.signingKey needs to be set` に従って `user.signingkey` を設定しない — 名前による選択が
 黙って外れる。読み方は README の「コミット署名」。
 
+利用側が `dotfiles.git.unattendedSigningKey` を与えた環境では、環境変数 `DOTFILES_GIT_UNATTENDED_SIGNING=1` を
+立てたプロセスだけが、そのファイルの鍵で承認なしに署名する (README の「無人の署名」)。どちらの鍵が選ばれるかは、
+鍵を選ぶスクリプトを直接実行すると分かる (一覧を取るだけで、承認は出ない)。
+
+```sh
+$ DOTFILES_GIT_UNATTENDED_SIGNING=1 "$(git config gpg.ssh.defaultKeyCommand)"   # 無人の鍵 (無ければ知らせて 1Password の鍵)
+$ "$(git config gpg.ssh.defaultKeyCommand)"                                     # 1Password の鍵
+```
+
 ## ssh
 
 - 鍵は 1Password の SSH agent が持つ。ディスク上に秘密鍵は無い
