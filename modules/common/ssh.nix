@@ -1,4 +1,4 @@
-# ssh クライアントの設定 (~/.ssh/config) と、sshd が実行する ~/.ssh/rc。
+# ssh クライアントの設定 (~/.ssh/config)。
 #
 # 以前は ssh/config と ssh/config.d/*.conf の生ファイルを out-of-store symlink で
 # 置き、Include で読ませていた。宣言から生成する形に変えたので
@@ -72,17 +72,11 @@ in
       #
       # ssh 越しのシェルでは適用しない (remote-agent-forwarding)。IdentityAgent は
       # SSH_AUTH_SOCK を上書きするため、無条件に置くと転送された agent が使われず、
-      # 承認が接続先の画面に出て止まる。次のどちらかのときは適用しないので、ssh は
-      # 既定どおり SSH_AUTH_SOCK (転送された agent) を使う。
-      #   (a) SSH_CONNECTION があり、転送ソケットが実在する (ssh 越しのシェル、tmux)
-      #   (b) SSH_AUTH_SOCK が固定パス ~/.ssh/agent-forward.sock で、その先が実在する
-      #       (herdr のペイン。herdr-remote-machines。先は ssh/rc が張り替える)
+      # 承認が接続先の画面に出て止まる。SSH_CONNECTION があり、転送ソケットが実在する
+      # とき (ssh 越しのシェル、tmux) は適用しないので、ssh は既定どおり SSH_AUTH_SOCK
+      # (転送された agent) を使う。
       # 条件は git.nix の isForwarded (署名ラッパーと鍵を選ぶ keyCommand が共有) とそろえる。
       #
-      # - (b) で SSH_CONNECTION を見ないのは、接続先の Mac の前で起動した herdr の
-      #   サーバーのペインには SSH_CONNECTION が無いため。固定パスとの一致を見るのは、ローカルの
-      #   シェルの SSH_AUTH_SOCK (launchd のソケット) も実在するため。
-      # - [ -S ] は symlink の先をたどる。接続が切れて先が消えていれば 1Password に戻る。
       # - ソケットの実在も見るのは、tmux が detach で環境を戻さないため。ssh で attach
       #   して切断した後も、セッションの環境 (と新しいペイン、tmux.nix のフック) には
       #   古い SSH_CONNECTION と消えたソケットが残る。sshd は切断時にソケットを消すので、
@@ -94,19 +88,10 @@ in
       #
       # header に書くのは、条件が属性名にできないため (引用符とバックスラッシュを含む)。
       onePassword = {
-        header = ''Match host * exec "[ ! -S \"$SSH_AUTH_SOCK\" ] || { [ -z \"$SSH_CONNECTION\" ] && [ \"$SSH_AUTH_SOCK\" != \"$HOME/.ssh/agent-forward.sock\" ]; }"'';
+        header = ''Match host * exec "[ ! -S \"$SSH_AUTH_SOCK\" ] || [ -z \"$SSH_CONNECTION\" ]"'';
         # 値に空白を含むので、生成される行でも引用符で囲む必要がある。
         IdentityAgent = ''"~/${onePasswordPaths.agentSocket}"'';
       };
     };
   };
-
-  # sshd がログインのたびに (コマンドを実行する接続も含めて) 実行する (sshd(8) の SSHRC)。
-  # 転送された agent のソケットへ固定パスの symlink を張り替える
-  # (herdr-remote-machines)。sshd は sh で読むので実行可能属性は要らない。
-  #
-  # **中身はリポジトリのファイルのまま store へコピーする。** シェルスクリプトを
-  # Nix の文字列に埋め込むと $ のエスケープだらけになるため。out-of-store symlink
-  # とは違い、rebuild しないと反映されない。
-  home.file.".ssh/rc".source = ../../ssh/rc;
 }

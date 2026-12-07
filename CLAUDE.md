@@ -36,7 +36,6 @@ modules/darwin/    macOS 共通 (Nix 設定・sshd・home-manager の統合) + h
 modules/common/    OS 非依存のユーザー設定
                    (options / packages / zsh / git / tmux / terminal / ghostty /
                     ssh / neovim)
-ssh/rc             sshd がログインのたびに実行するスクリプト
 ```
 
 - **依存は一方向** — このリポジトリから利用側を参照しない。
@@ -125,8 +124,7 @@ dry-run、評価) までを担当する。このリポジトリの変更は、�
   不要とされた。新しい設定ファイルは `programs.*` の native モジュール (無ければ `home.file` の
   store コピー) で置く。`mkOutOfStoreSymlink` を増やさない。
 - **アプリの設定画面での変更は保存されない — しかもエラーが出ない** — `~` の設定ファイルは
-  store への読み取り専用のコピーなので、herdr の設定画面 (`prefix+s`) は apply しても何も起きない
-  (実測)。恒久的な変更は宣言を直して switch する。所有者が「設定が消えた」と言ったらまずこれを疑う。
+  store への読み取り専用のコピーなので、アプリの設定画面で変えても保存されない。恒久的な変更は宣言を直して switch する。所有者が「設定が消えた」と言ったらまずこれを疑う。
   利用側が宣言したアプリ (Claude Code など) の同じ注意は、利用側の文書にある。
 - **native モジュールは頼んでいないものまで書く** — `programs.ghostty.enableZshIntegration` の既定
   (true) は `.zshrc` に Ghostty のシェル統合をもう 1 つ足し、`terminal.nix` の手書き (mkOrder 1500)
@@ -154,17 +152,11 @@ dry-run、評価) までを担当する。このリポジトリの変更は、�
     (`gpg.ssh.defaultKeyCommand`) の両方に埋め込まれる。
   - `Match exec` の変数は引用符で囲む。`$SHELL` が sh / bash だと値が分割され、
     ssh のたびに `test: too many arguments` が出る。
-  - **herdr のペインは固定パスで判定する** (`herdr-remote-machines`)。herdr のサーバーは起動時の
-    `SSH_AUTH_SOCK` を持ち続けて再接続で更新しないので、ペインでは `~/.ssh/agent-forward.sock` を
-    使い、`ssh/rc` がログインのたびに先を張り替える。条件は `ssh.nix`・`git.nix` の
-    `isForwarded`・`ssh/rc`・`terminal.nix` の 4 か所にまたがる。パスを変えるときは全部そろえる。
-  - **`ssh/rc` は何も出力してはならない。** 標準出力は接続の出力に混ざり、herdr の中継、
-    `ssh host 'git …'`、`scp` を壊す。**先が生きているリンクを張り替えてはならない** —
-    `ControlPersist 10s` の短い接続がリンクを奪い、10 秒後に先が消える。
-  - sshd の `ClientAliveInterval 15` / `ClientAliveCountMax 4` を外さない。スリープした Mac の
-    転送ソケットが残り続け、`ssh/rc` が張り替えず、herdr のペインの署名が応答しない agent で止まる。
+  - sshd の `ClientAliveInterval 15` / `ClientAliveCountMax 4` を外さない。スリープした Mac からの接続の
+    転送ソケットが残り続け、ssh で attach して切断した後の tmux のペイン (古い `SSH_CONNECTION` が残る) が
+    転送されたと判定し続けて、署名が応答しない agent で止まる。
   - **転送は利用側が、所有者の端末への接続にだけ宣言する** (`programs.ssh.settings.<host>.ForwardAgent`)。
-    このリポジトリは転送を有効にしない。`ssh/rc` はこれを前提にしている。`-A` に頼らない —
+    このリポジトリは転送を有効にしない。`-A` に頼らない —
     多重化接続では先に立った master が転送の有無を決め、後から `-A` を付けても効かない (実測)。
   - **判定は環境変数なので、古い環境を持つプロセスは誤る。** tmux の既存ペインは
     `tmux.nix` の `preexec` フックが読み直すが、フック配列はシェルスナップショットに載らない
@@ -205,14 +197,14 @@ dry-run、評価) までを担当する。このリポジトリの変更は、�
   この変数は export されるので、そのシェルから起動したものはすべて受け継ぎ、読み込みを飛ばす。
   `exec zsh -l` や新しい子シェルでも同じで、変数を足した直後に空のままになる (実測)。
   - 手元のシェルは `unset __HM_SESS_VARS_SOURCED; exec zsh -l` で入れ直す。
-  - herdr / tmux の新しいペインはサーバーの環境を受け継ぐので、サーバーを起動し直すまで入らない。
+  - tmux の新しいペインはサーバーの環境を受け継ぐので、サーバーを起動し直すまで入らない。
   - 起動中の Claude Code のシェルも古い環境のまま。起動し直す。
   - 端末のアプリの新しいウィンドウは launchd から起動するので入る。
   「switch したのに変数が空」と言われたら、まず `echo $__HM_SESS_VARS_SOURCED` を見る。
 
 - **補完の dump は「zsh の版」と「fpath の個数」を鍵にした cache — 鍵が起動の仕方で揺れると、起動のたびに作り直す**
   (`single-zsh-compinit`) — `compinit` は dump (`~/.zcompdump-<実体>-<版>`) の 1 行目のファイルの個数と zsh の版が今の
-  シェルと違えば作り直す (1 回 0.5 秒ほど)。かつてはシェルから起動したシェル (herdr / tmux のペイン、エージェントの
+  シェルと違えば作り直す (1 回 0.5 秒ほど)。かつてはシェルから起動したシェル (tmux のペイン、エージェントの
   シェル) が 1 秒以上かかっていた。揺れの元は 3 つで、それぞれ次の宣言で止めている。外さない。
   - **2 回の `compinit`** — nix-darwin の `/etc/zshrc` と home-manager の `~/.zshrc` が別々の fpath を数えていた。
     `modules/darwin/default.nix` の `enableGlobalCompInit = false` で home-manager の 1 回にしている。home-manager 側を
@@ -278,8 +270,9 @@ dry-run、評価) までを担当する。このリポジトリの変更は、�
   `/usr/sbin/sshd -T -f <conf> -h <key> -C user=<user>,host=x,addr=1.2.3.4` を実行する。
 - **`services.openssh.enable` を宣言しない** — `true` / `false` のどちらでも、switch の
   たびにリモートログインのオン / オフを巻き戻す。所有者は GUI で切り替えている。
-- **アプリの「連携をインストール」コマンドを実行しない** — `herdr integration install claude` は
-  `~/.claude/settings.json` に hook を足し、`~/.claude/hooks/herdr-agent-state.sh` を作る。
+- **アプリの「連携をインストール」コマンドを実行しない** — `<アプリ> integration install claude` や
+  `<アプリ> skill setup` のように、エージェントに hook や skill を足すコマンドは、`~/.claude/settings.json` に
+  hook を足し、`~/.claude/hooks/` や `~/.claude/skills/` にファイルを作る。
   利用側が Claude Code の設定を宣言している環境では、前者は読み取り専用なので保存されず、
   **後者だけが宣言の外に残る** (`terminal-tooling`)。必要になったら hook スクリプトも、
   Claude Code の設定を宣言したリポジトリで管理する変更として行う。

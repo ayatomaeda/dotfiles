@@ -22,7 +22,6 @@ flake の input として取り込み、ホストの構成と環境固有の値 
 |---|---|
 | `modules/common/` | `options` / `packages` / `zsh` / `git` / `tmux` / `terminal` / `ghostty` / `ssh` / `neovim` |
 | `modules/darwin/` | macOS 共通の設定と `homebrew.nix` (リストだけ) |
-| `ssh/rc` | 宣言が読むスクリプトの本体。store へコピーされるので、編集は switch で反映 |
 | `docs/GUIDE.md` | 使えるようになっているキー・コマンドの早見表と、設定を変えるときに書く場所 |
 | `docs/CONSUMER-GUIDE.md` | 利用側のリポジトリの作り方と運用の手引き。所有者の家の構成を情報源にし、冒頭の `最終照合:` はそれと突き合わせた日 |
 | `openspec-store/openspec/specs/dotfiles/` | 要件 |
@@ -113,7 +112,7 @@ core のモジュールが正しく動くために、利用側の宣言に頼っ
 | 署名鍵を項目名で選ぶ (`dotfiles.git.signingKeyName`) | 署名する Mac と、ssh の接続元のどれの 1Password にも、その名前の SSH Key の項目が**ちょうど 1 つ**あり、SSH agent がその鍵を出していること |
 | 無人の署名 (`dotfiles.git.unattendedSigningKey`) | 鍵のファイル (パスフレーズなしの秘密鍵と `.pub`) を手で作り、署名を検証する側 (GitHub なら Signing Key) に登録すること。どのプロセスに環境変数 `DOTFILES_GIT_UNATTENDED_SIGNING=1` を立てるかも利用側が決める |
 | 対話 zsh の補完の初期化 (`compinit`) は home-manager の `~/.zshrc` の 1 回だけ。`darwinModules.default` が nix-darwin の全ユーザー向けの `compinit` を止める | home-manager の darwin モジュールの読み込み (1 行目と同じ)。**home-manager を使わないアカウントの対話 zsh には、補完の初期化が無い** |
-| `ssh/rc` は、生きているリンクの先が所有者の端末の agent であることを前提に張り替える | **agent を転送する先は、所有者の端末に限る** (`programs.ssh.settings.<host>.ForwardAgent`)。core は転送を有効にしない |
+| ssh 越しのシェルは、転送された agent で git の操作と署名を行う (接続先の同じユーザーのプロセスが接続元の鍵を使える) | **agent を転送する先は、所有者の端末に限る** (`programs.ssh.settings.<host>.ForwardAgent`)。core は転送を有効にしない |
 
 ### リストに置いたものは、すべての利用側に入る
 
@@ -129,7 +128,7 @@ core のモジュールが正しく動くために、利用側の宣言に頼っ
 
 core は、特定のエージェント製品の設定 (Claude Code の `settings.json`、ステータスライン) と、そのアプリの cask を
 宣言しない。使うエージェントは環境によって違い、core に置くと外せないため。使う利用側が、`programs.claude-code` などを
-自分の構成に書く。`jq` / `ripgrep` / `fd` / `herdr` は、どのエージェントでも使う道具として core にある。
+自分の構成に書く。`jq` / `ripgrep` / `fd` は、どのエージェントでも使う道具として core にある。
 
 以前の core は Claude Code の設定と cask を宣言していた (`move-claude-code-to-consumer` で外した)。core が宣言を外す
 変更を利用側で受けるときの手順 (lock の更新と宣言の追加を 1 コミットにする、lock だけを上げた世代を評価で止める
@@ -151,7 +150,7 @@ core の変更をマージしたら、利用側で lock を更新するコミッ
 
 ## 設計の方針
 
-**設定ファイルはすべて宣言から生成する** (`retire-out-of-store-symlinks`)。Ghostty・herdr・
+**設定ファイルはすべて宣言から生成する** (`retire-out-of-store-symlinks`)。Ghostty・
 ssh の設定は `programs.*` に書き、`~` に置かれる実体は Nix store への読み取り専用の
 コピーになる。**手元の実体とリポジトリの宣言がずれる経路を作らない** ためで、編集して即反映させる
 out-of-store symlink は使わない。設定を変えるときはリポジトリを直して switch する。
@@ -178,7 +177,6 @@ out-of-store symlink は使わない。設定を変えるときはリポジト�
 | エージェントが走る | `jq` `ripgrep` `fd` | 呼ばれるコマンドが `PATH` にあること |
 | 人間が出力を読む | `delta` `difftastic` `bat` | エージェントが生成した差分とファイルの可読性 |
 | 人間がたまに打つ | `fzf` `zoxide` `starship` `direnv` | 移動と状態把握 |
-| エージェントを並べる | `herdr` | 入力待ちで止まったエージェントを見つける |
 
 入力の予測と補完の一覧は、実際に入れて試したうえで外した。`zsh-autosuggestions` と
 `zsh-autocomplete` のどちらも、所有者の評価は「予測も候補も使い物にならない」だった。
@@ -274,56 +272,6 @@ $ direnv exec . <cmd>
 同じ理由で、**Claude が移動したディレクトリは `zoxide` の学習に入らない**。データベースは
 所有者の移動だけを反映する。
 
-### herdr
-
-Claude Code / Codex を並べて動かすためのマルチプレクサ。ペインごとにエージェントの状態
-(作業中 / 入力待ち / 完了) を一覧でき、detach しても動き続ける。**エージェント作業専用で、
-tmux は置き換えない。**
-
-- **tmux と入れ子にしない。** Ghostty のウィンドウ / タブ単位で使い分ける。prefix がどちらも
-  `Ctrl-b` で、外側に食われる。ssh 越しの環境を読み直す仕組み (`tmux.nix`) も herdr には無い。
-- **接続元の Mac から、接続先の Mac の herdr に接続して使える** (`herdr-remote-machines`)。
-  前提として、利用側がその 2 台の間の agent 転送を宣言している。
-
-  ```sh
-  $ herdr machine add <host> --label <host>   # 接続元で一度だけ。以後は herdr の Ctrl-b w で切り替える
-  $ herdr --remote <host>                      # 保存せずに 1 つだけ接続する
-  ```
-
-  接続し直した後も、ペイン (その中で動き続ける Claude Code を含む) の git の署名と push の承認は
-  **接続元**に出る。herdr は起動時の `SSH_AUTH_SOCK` を持ち続けて再接続で更新しないため、herdr の
-  ペインでは `SSH_AUTH_SOCK` を固定パス `~/.ssh/agent-forward.sock` にしてあり、ssh でログインする
-  たびに `~/.ssh/rc` がその先を転送された agent に張り替える (先が生きている間は張り替えない)。
-- **接続先の Mac の前で使う前に、接続元の herdr を終了する** (`Ctrl-b q`)。接続が残っていると、接続先の
-  前で herdr のペインから行う署名の承認も接続元に出る。保存したマシンは、接続元の herdr が起動している
-  間は Local を表示していても接続を保つ。接続元をスリープさせた場合は、約 1 分で接続先の側の接続が切れる
-  (sshd の `ClientAliveInterval`)。
-- **承認が無人の接続先に出たら、接続元の herdr から接続し直す。** リンクが herdr 以外の接続
-  (直前の `ssh <host>` など) を指したまま、その接続が先に閉じた場合に起きる。
-- ssh で相手の Mac に入って herdr を起動する使い方 (tmux と同じ使い方) はしない。
-- **`herdr integration install claude` は実行しない。** 利用側が Claude Code の設定を宣言している環境では
-  `~/.claude/settings.json` は読み取り専用なので、hook の追加は保存されず、hook のスクリプト
-  (`~/.claude/hooks/herdr-agent-state.sh`) だけが宣言の外に残る。エージェントの状態は連携しなくても
-  画面から判定される。
-
-```sh
-$ herdr                         # 起動 (サーバーが動いていれば再接続)
-$ herdr server reload-config    # config.toml の変更を反映する (prefix+R でも可)
-$ herdr agent explain w1:p1     # 状態の判定の根拠を見る (引数はペイン ID。agent list の pane_id)
-$ herdr agent list              # 認識しているエージェントの一覧 (JSON)
-```
-
-起動時に新しい版を見つけるとログに出すが、**`herdr update` は使わない**。版は `flake.lock` で決める。
-
-裏のタブのエージェントが完了・入力待ちになると、音に加えて Ghostty のデスクトップ通知が出る
-(`ui.toast.delivery = "terminal"`)。接続先の herdr に attach しているときも、通知は接続元に出る。
-初めての通知では macOS が Ghostty の通知を許可するか尋ねる。拒否した場合は、システム設定の「通知」で
-Ghostty を許可する。
-
-設定は `modules/common/terminal.nix` の `programs.herdr.settings` に書く (onboarding を飛ばす指定、
-テーマ `tokyo-night`、通知)。switch すると herdr のサーバーが設定を読み直す。**設定画面 (`prefix+s`) で
-apply しても何も起きない** — 書き込みに失敗して、いまのセッションにも反映されない (実測)。
-
 ## コミット署名
 
 `dotfiles.git.signingKeyName` を与えると、git のコミットに 1Password の SSH 鍵で署名する
@@ -336,7 +284,7 @@ apply しても何も起きない** — 書き込みに失敗して、いまの�
   並び順にもよらない。部分一致・前方一致では選ばない。
 - 一覧を取るだけなので、1Password の承認は出ない (ロック中も出ない)。承認は署名のときに出る。
   所要時間は 1 回 0.1 秒以下 (最初の 1 回は 0.5 秒ほど)。
-- 見る agent は、署名と同じ判定で選ぶ。手元ではその Mac の 1Password、ssh 越しと herdr のペインでは
+- 見る agent は、署名と同じ判定で選ぶ。手元ではその Mac の 1Password、ssh 越しでは
   転送された agent (下の「入った先での git の操作と署名」)。
 - `op` CLI は使わない。サインインの状態に依存し、ssh 越しでは接続先の 1Password に問い合わせるため。
 
@@ -418,7 +366,7 @@ git が必ず添える文言で、これに従って `user.signingkey` を設定
 
 - 公開鍵を、署名を検証する側に登録する。GitHub では Settings → SSH and GPG keys に **Signing Key** として
   足すと、コミットもタグも Verified になる (実測)。
-- スイッチは ssh 越しかどうかの判定より先に見る。ssh 越しのシェルや herdr のペインでも、ファイルの鍵で署名する。
+- スイッチは ssh 越しかどうかの判定より先に見る。ssh 越しのシェルでも、ファイルの鍵で署名する。
 - スイッチが立っていても鍵のファイルのどちらかが無いと、次のように知らせて、上の 1Password の経路で署名する。
   鍵を置いていない Mac で同じ設定を使っても、今までどおりに動く。
 
@@ -472,13 +420,11 @@ authenticationmethods publickey
 利用側が所有者の Mac 同士の agent 転送を宣言していれば、入った先の `git pull` / `git push` と
 コミット署名は転送された agent を使い、**1Password の承認は接続元に出る**。
 
-- 転送された agent を使うのは、次のどちらかのとき。そのときは 1Password の `Match` ブロック
-  (`modules/common/ssh.nix`) の `IdentityAgent` が適用されず、署名は `ssh-keygen` が行う
+- 転送された agent を使うのは、`SSH_CONNECTION` があり、`SSH_AUTH_SOCK` のソケットが実在するとき (ssh 越しの
+  シェル。tmux は detach で環境を戻さないので、切断後の古い値はソケットの有無で見分ける)。そのときは 1Password の
+  `Match` ブロック (`modules/common/ssh.nix`) の `IdentityAgent` が適用されず、署名は `ssh-keygen` が行う
   (`modules/common/git.nix`)。署名鍵も、転送された agent の一覧から名前で選ぶ (上の「コミット署名」)。
   TTY なしの実行 (`ssh <host> 'git -C … fetch'`) でも同じ。
-  - `SSH_CONNECTION` があり、`SSH_AUTH_SOCK` のソケットが実在する (ssh 越しのシェル。tmux は detach で
-    環境を戻さないので、切断後の古い値はソケットの有無で見分ける)
-  - `SSH_AUTH_SOCK` が `~/.ssh/agent-forward.sock` で、その先が実在する (herdr のペイン。上の herdr の節)
 - 転送中は、接続先の同じユーザーのプロセスが接続元の鍵を使える (1Password は承認をアプリ単位で覚える)。
   だから転送は所有者の端末に限る。
 - tmux の既存ペインは、attach またはセッションの切り替えの後の最初のコマンドの前に `SSH_AUTH_SOCK` /
@@ -496,13 +442,9 @@ authenticationmethods publickey
 
 ## 保存されない操作
 
-アプリ自身の設定画面での変更は保存されない。**どれもエラーにならず黙って消える**ので注意する。
-
-| 操作 | 挙動 | 恒久的に変えるには |
-|---|---|---|
-| herdr の設定画面 (`prefix+s`) | **いまのセッションにも反映されない** | `modules/common/terminal.nix` の `programs.herdr.settings` |
-
-herdr の設定画面は実測。利用側が宣言したアプリ (Claude Code など) の保存されない操作は、利用側の文書に書く。
+`~` の設定ファイルは store への読み取り専用のコピーなので、アプリ自身の設定画面で変えても保存されない。
+**エラーにならず黙って消える**ので注意する。恒久的に変えるときは宣言を直して switch する。
+利用側が宣言したアプリ (Claude Code など) の保存されない操作は、利用側の文書に書く。
 
 ## `darwin-rebuild` について
 

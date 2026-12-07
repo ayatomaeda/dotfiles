@@ -189,13 +189,6 @@
       fi
     '')
 
-    # herdr のペインでは、転送された agent を固定パスで参照する (下の (5) herdr の節)。
-    ''
-      if [[ -n $HERDR_PANE_ID ]]; then
-        export SSH_AUTH_SOCK="$HOME/.ssh/agent-forward.sock"
-      fi
-    ''
-
     # Ghostty のシェル統合は Ghostty が直接起動したシェルにしか自動で読み込まれず、
     # tmux のペインでは OSC 133 (プロンプト位置の印) が出ない (実測で 0 件)。
     # それが無いと tmux の previous-prompt / next-prompt が何もしない (tmux.nix)。
@@ -289,56 +282,5 @@
     #   - Ghostty が background-opacity = 0.8 + blur なので、背景色をべた塗り
     #     する powerline 系は透過の上で帯だけ浮く。
     #   - 画面上の主な視覚情報は delta の色付き差分であり、そちらと競合させない。
-  };
-
-  # (5) エージェントを並べて動かす
-
-  # Claude Code / Codex を並列で動かすとき、入力待ちで止まっているセッションを
-  # tmux のペインを巡回して探していた。herdr はペインごとにエージェントの状態
-  # (working / blocked / done) を一覧する (add-herdr)。
-  #
-  # **エージェント作業専用で、tmux は置き換えない。入れ子にもしない** — Ghostty の
-  # ウィンドウ / タブ単位で使い分ける。既定の prefix が同じ ctrl+b で、ssh 越しの
-  # 環境を読み直す仕組み (tmux.nix の preexec) も herdr のペインには無いため
-  # (terminal-tooling)。
-  #
-  # 接続元の Mac の herdr から、接続先の Mac の herdr に接続して使う (herdr-remote-machines)。
-  # herdr のサーバーは起動時の SSH_AUTH_SOCK を持ち続け、接続し直しても更新しない。ssh の
-  # 転送ソケットは接続ごとに作り直されるので、そのままでは接続し直した後の署名・push の
-  # 承認が無人の接続先に出る。そこで herdr のペイン (HERDR_PANE_ID がある。herdr の
-  # 公式ドキュメントに載っている変数) では、SSH_AUTH_SOCK を固定パス
-  # ~/.ssh/agent-forward.sock にする (上の initContent)。先はログインのたびに ssh/rc が
-  # 張り替える。ペインで起動した Claude Code もこの値を引き継ぐ。
-  # 判定の条件は ssh.nix の 1Password の Match と git.nix の isForwarded にある。
-  # 既知の制約: 接続元からの接続が残ったまま接続先の Mac の前で herdr のペインを使うと、
-  # 承認は接続元に出る。接続先の前で使う前に、接続元の herdr を終了する (README)。
-  #
-  # 設定は宣言から生成する。`add-herdr` では「herdr が config.toml に自分で
-  # 書き込むので settings は空にし、out-of-store symlink で置く」と決めたが、
-  # `retire-out-of-store-symlinks` でそれを逆転させた。~/.config/herdr/config.toml は
-  # store への読み取り専用コピーになる。
-  #
-  # **herdr の設定画面 (prefix+s) での変更は保存されない。** 書き込みは失敗し、
-  # 次回の起動で消える。恒久的に変えるときはここを直して switch する。
-  # 書くのは既定から変えたいものだけ。`herdr --default-config` の雛形を丸ごと
-  # 写すと、herdr の更新で既定が変わっても古い値に固定される。
-  programs.herdr = {
-    enable = true;
-    settings = {
-      # 初回の onboarding を飛ばす。書いておかないと、herdr が onboarding の後に
-      # 自分で書き足そうとする (読み取り専用なので、毎回 onboarding が出る)。
-      onboarding = false;
-
-      # Ghostty のテーマ (TokyoNight。modules/common/ghostty.nix) にそろえる。
-      # 組み込みのテーマ名は `herdr --default-config` の [theme] に一覧がある。
-      theme.name = "tokyo-night";
-
-      # 裏のタブのエージェントが完了・入力待ちになったら、デスクトップ通知を出す
-      # (既定は off。音 (ui.sound) は既定で鳴る)。"terminal" は外側の端末 (Ghostty。
-      # desktop-notifications の既定は true) に通知を頼む方式で、サーバーではなく
-      # client が出すので、接続元から接続先の herdr に attach していても通知は
-      # 接続元に出る。"system" は osascript に落ちると通知から端末を前に出せない。
-      ui.toast.delivery = "terminal";
-    };
   };
 }

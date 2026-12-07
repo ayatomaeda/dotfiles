@@ -6,14 +6,12 @@ let
 
   # 転送された agent (SSH_AUTH_SOCK) を使うかの判定 (remote-agent-forwarding)。
   # 下の署名のラッパーと鍵を選ぶスクリプトが、この 1 つの文字列を埋め込んで共有する。
-  # 転送された agent を使うのは次のどちらかのとき (条件の理由は ssh.nix に書いてある)。
-  #   (a) SSH_CONNECTION があり、転送ソケットが実在する (tmux の detach 後に残る古い値への対策)
-  #   (b) SSH_AUTH_SOCK が固定パス ~/.ssh/agent-forward.sock で、その先が実在する
-  #       (herdr のペイン。herdr-remote-machines。先は ssh/rc が張り替える)
+  # 転送された agent を使うのは、SSH_CONNECTION があり、転送ソケットが実在するとき
+  # (ソケットの実在は tmux の detach 後に残る古い値への対策。条件の理由は ssh.nix に書いてある)。
   #
-  # 条件と固定パスをそろえる場所は 4 か所: ここ、ssh.nix の 1Password の Match
-  # (否定形で引用の文脈も違うので別に書く)、ssh/rc、terminal.nix。
-  isForwarded = ''[ -S "$SSH_AUTH_SOCK" ] && { [ -n "$SSH_CONNECTION" ] || [ "$SSH_AUTH_SOCK" = "$HOME/.ssh/agent-forward.sock" ]; }'';
+  # 条件をそろえる場所は 2 か所: ここと、ssh.nix の 1Password の Match (否定形で引用の
+  # 文脈も違うので別に書く)。
+  isForwarded = ''[ -S "$SSH_AUTH_SOCK" ] && [ -n "$SSH_CONNECTION" ]'';
 
   # 無人の署名 (unattended-git-signing)。環境変数 DOTFILES_GIT_UNATTENDED_SIGNING が 1 の
   # プロセスは、利用側が dotfiles.git.unattendedSigningKey で与えたファイルの鍵で、

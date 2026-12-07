@@ -39,12 +39,14 @@
   # services.openssh.enable は宣言しない (null)。true / false を与えると switch の
   # たびにリモートログインのオン / オフが巻き戻り、GUI で切り替える運用ができない。
   #
-  # 応答しないクライアントの接続は約 1 分 (15 秒 × 4 回) で切る (herdr-remote-machines)。
+  # 応答しないクライアントの接続は約 1 分 (15 秒 × 4 回) で切る。
   # 既定の ClientAliveInterval は 0 で、頼れるのは TCPKeepAlive (macOS では検出に 2 時間ほど)
   # だけになる。スリープした Mac からの接続は TCP の切断が届かず、転送された agent の
-  # ソケットが残り続ける。ssh/rc は先が生きているリンクを張り替えないので、次の接続でも
-  # 直らず、herdr のペインの署名が応答しない agent に向かって止まる。間隔は herdr が
-  # 接続元で使う生存確認 (ServerAliveInterval 15 / ServerAliveCountMax 4) にそろえる。
+  # ソケットが残り続ける。転送された agent の判定 (ssh.nix の 1Password の Match と git.nix の
+  # isForwarded) は「SSH_CONNECTION があり、ソケットが実在する」で、tmux は detach で環境を
+  # 戻さないので、ssh で attach して切断した後のペインには古い SSH_CONNECTION が残る。
+  # ソケットが残っていると、そのペインの署名は 1Password に戻らず、応答しない agent に向かって
+  # 止まる。約 1 分は、この判定を待たせる時間として許せる長さで選んだ (値は以前から変えていない)。
   # 起きている接続は応答するので、長い処理や放置した対話シェルは切れない。
   services.openssh.extraConfig = ''
     PasswordAuthentication no
