@@ -124,8 +124,7 @@ dry-run、評価) までを担当する。このリポジトリの変更は、�
   不要とされた。新しい設定ファイルは `programs.*` の native モジュール (無ければ `home.file` の
   store コピー) で置く。`mkOutOfStoreSymlink` を増やさない。
 - **アプリの設定画面での変更は保存されない — しかもエラーが出ない** — `~` の設定ファイルは
-  store への読み取り専用のコピーなので、アプリの設定画面で apply しても書き込みに失敗する
-  (実測)。恒久的な変更は宣言を直して switch する。所有者が「設定が消えた」と言ったらまずこれを疑う。
+  store への読み取り専用のコピーなので、アプリの設定画面で変えても保存されない。恒久的な変更は宣言を直して switch する。所有者が「設定が消えた」と言ったらまずこれを疑う。
   利用側が宣言したアプリ (Claude Code など) の同じ注意は、利用側の文書にある。
 - **native モジュールは頼んでいないものまで書く** — `programs.ghostty.enableZshIntegration` の既定
   (true) は `.zshrc` に Ghostty のシェル統合をもう 1 つ足し、`terminal.nix` の手書き (mkOrder 1500)
@@ -271,8 +270,9 @@ dry-run、評価) までを担当する。このリポジトリの変更は、�
   `/usr/sbin/sshd -T -f <conf> -h <key> -C user=<user>,host=x,addr=1.2.3.4` を実行する。
 - **`services.openssh.enable` を宣言しない** — `true` / `false` のどちらでも、switch の
   たびにリモートログインのオン / オフを巻き戻す。所有者は GUI で切り替えている。
-- **アプリの「連携をインストール」コマンドを実行しない** — エージェントに hook を足すコマンドは、
-  `~/.claude/settings.json` に hook を足し、`~/.claude/hooks/` に hook のスクリプトを作ることが多い。
+- **アプリの「連携をインストール」コマンドを実行しない** — `<アプリ> integration install claude` や
+  `<アプリ> skill setup` のように、エージェントに hook や skill を足すコマンドは、`~/.claude/settings.json` に
+  hook を足し、`~/.claude/hooks/` や `~/.claude/skills/` にファイルを作る。
   利用側が Claude Code の設定を宣言している環境では、前者は読み取り専用なので保存されず、
   **後者だけが宣言の外に残る** (`terminal-tooling`)。必要になったら hook スクリプトも、
   Claude Code の設定を宣言したリポジトリで管理する変更として行う。

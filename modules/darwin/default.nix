@@ -46,7 +46,8 @@
   # isForwarded) は「SSH_CONNECTION があり、ソケットが実在する」で、tmux は detach で環境を
   # 戻さないので、ssh で attach して切断した後のペインには古い SSH_CONNECTION が残る。
   # ソケットが残っていると、そのペインの署名は 1Password に戻らず、応答しない agent に向かって
-  # 止まる。起きている接続は応答するので、長い処理や放置した対話シェルは切れない。
+  # 止まる。約 1 分は、この判定を待たせる時間として許せる長さで選んだ (値は以前から変えていない)。
+  # 起きている接続は応答するので、長い処理や放置した対話シェルは切れない。
   services.openssh.extraConfig = ''
     PasswordAuthentication no
     KbdInteractiveAuthentication no

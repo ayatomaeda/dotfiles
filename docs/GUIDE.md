@@ -175,6 +175,6 @@ $ sudo darwin-rebuild switch --flake <利用側のリポジトリ>#<host>
 | どの環境でも使うパッケージ | `modules/common/packages.nix`、`modules/darwin/homebrew.nix` |
 | その環境でだけ使うパッケージ、git の identity、エージェント (Claude Code など) の設定 | 利用側 |
 
-**アプリの設定画面での変更は保存されない。エラーも出ないことが多い。**
+**アプリの設定画面での変更は保存されない。エラーも出ない。**
 気に入った設定は、上の表の場所に書いて switch する。利用側が宣言したアプリ (Claude Code など) の
 保存されない操作は、利用側の文書を見る。
