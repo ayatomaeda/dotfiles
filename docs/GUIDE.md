@@ -156,25 +156,6 @@ prefix は既定の `Ctrl-b`。マウスを有効にしてあり、履歴は 500
 
 コピーは macOS のクリップボードに入る。Ghostty 自身の選択を使いたいときは `⌥` を押しながらドラッグ。
 
-## herdr
-
-エージェント作業用。tmux とは入れ子にせず、Ghostty の別のウィンドウ / タブで使う。
-prefix は tmux と同じ `Ctrl-b` だが、割り当てが違う。
-
-| キー | 動き |
-|---|---|
-| `Ctrl-b v` / `Ctrl-b -` | 左右 / 上下に分割 |
-| `Ctrl-b h` `j` `k` `l` | ペイン移動 |
-| `Ctrl-b z` / `Ctrl-b x` | ズーム / ペインを閉じる |
-| `Ctrl-b c` / `Ctrl-b n` `p` | 新しいタブ / 次・前のタブ |
-| `Ctrl-b w` | ワークスペースの一覧 |
-| `Ctrl-b q` | デタッチ (`herdr` で戻る) |
-| `Ctrl-b ?` | キーの一覧 |
-
-マウスでのクリック・境界のドラッグ・右クリックメニューも使える。
-
-設定画面 (`Ctrl-b s`) で変えても保存されない (下の「設定を変える」)。
-
 ## 設定を変える
 
 設定ファイルはすべて宣言から生成していて、`~` にあるのは読み取り専用のコピー。
@@ -191,13 +172,9 @@ $ sudo darwin-rebuild switch --flake <利用側のリポジトリ>#<host>
 | Ghostty (テーマ・フォント・透過など) | `modules/common/ghostty.nix` |
 | ssh の共通設定 | `modules/common/ssh.nix` |
 | ssh の接続先 | 利用側の `programs.ssh.settings.<host>` |
-| herdr | `modules/common/terminal.nix` の `programs.herdr.settings` |
 | どの環境でも使うパッケージ | `modules/common/packages.nix`、`modules/darwin/homebrew.nix` |
 | その環境でだけ使うパッケージ、git の identity、エージェント (Claude Code など) の設定 | 利用側 |
 
-**アプリの設定画面での変更は保存されない。エラーも出ない。**
-
-- herdr の設定画面 (`Ctrl-b s`): apply しても何も変わらない。
-
+**アプリの設定画面での変更は保存されない。エラーも出ないことが多い。**
 気に入った設定は、上の表の場所に書いて switch する。利用側が宣言したアプリ (Claude Code など) の
 保存されない操作は、利用側の文書を見る。
