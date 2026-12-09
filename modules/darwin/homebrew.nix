@@ -18,12 +18,28 @@
       "leaf-markdown-viewer"
     ];
 
+    # 公式でない tap。cask を素の名前で書くので、tap の側に trusted が要る
+    # (Homebrew 6.0.0 以降、信頼していない tap の cask は黙ってスキップされる)。
+    #   browseros-ai/tap : browseros-neo の配布元
+    taps = [
+      {
+        name = "browseros-ai/tap";
+        trusted = true;
+      }
+    ];
+
+    # browseros-neo はエージェントが MCP で操作するブラウザ。MCP を話すどの
+    # エージェントからも使えるので core に置く。MCP の接続の宣言はエージェントの
+    # 設定なので利用側が持つ (README の「エージェントの設定は利用側が持つ」)。
+    # 公式の homebrew-cask の browseros は人が使う別のアプリ。
+    #
     # ghostty と 2 つのフォントは modules/common/ghostty.nix が前提にしている
     # (設定だけを生成し、本体とフォントはここで入れる)。1password は署名と ssh の
     # agent (git.nix / ssh.nix) が前提にしている。
     casks = [
       "1password"
       "1password-cli"
+      "browseros-neo"
       "firefox"
       "font-sauce-code-pro-nerd-font"
       "font-source-han-code-jp"
