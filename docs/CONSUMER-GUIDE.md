@@ -316,6 +316,8 @@ CI は対象を宣言から取り出す (`builtins.attrNames`) ので、ホス�
 ```
 
 非公式 tap の `trusted` の理由は [`CLAUDE.md` の「踏むと痛い箇所」](../CLAUDE.md#踏むと痛い箇所)。
+上の `taps = [ ]` は家の宣言で、core のモジュールも cask のための tap を持つ (リストはマージされる)。中身は
+[`modules/darwin/homebrew.nix`](../modules/darwin/homebrew.nix) を正とする。
 `brews` は core が持つものだけで、利用側は足していない。core の `brews` は Homebrew でしか導入できない formula
 (`mas` と、nixpkgs に無いもの) に限り、中身は [`modules/darwin/homebrew.nix`](../modules/darwin/homebrew.nix) を正とする。
 CLI は Nix で入れる。

@@ -15,7 +15,7 @@ flake の input として取り込み、ホストの構成と環境固有の値 
 | 出力 | 中身 |
 |---|---|
 | `homeModules.default` | home-manager のモジュール (`modules/common/`)。zsh / git / tmux / 端末のツール / Ghostty / ssh / neovim の設定と、どの環境でも使う CLI ツール |
-| `darwinModules.default` | nix-darwin のモジュール (`modules/darwin/`)。Nix の設定 (flakes の有効化、channel の無効化。設定と daemon は nix-darwin が管理する)、sshd の認証方式、home-manager の統合の設定、どの環境でも使う cask と App Store アプリのリスト |
+| `darwinModules.default` | nix-darwin のモジュール (`modules/darwin/`)。Nix の設定 (flakes の有効化、channel の無効化。設定と daemon は nix-darwin が管理する)、sshd の認証方式、home-manager の統合の設定、どの環境でも使う cask と App Store アプリのリスト (cask のための非公式 tap を含む) |
 | `darwinConfigurations.example` | **評価用の例の構成 (実在のホストではない)**。CI が評価して、モジュールが利用側なしでも壊れていないことを確かめる。利用側の書き方の見本も兼ねる |
 
 | ファイル / ディレクトリ | 役割 |
@@ -129,6 +129,9 @@ core のモジュールが正しく動くために、利用側の宣言に頼っ
 core は、特定のエージェント製品の設定 (Claude Code の `settings.json`、ステータスライン) と、そのアプリの cask を
 宣言しない。使うエージェントは環境によって違い、core に置くと外せないため。使う利用側が、`programs.claude-code` などを
 自分の構成に書く。`jq` / `ripgrep` / `fd` は、どのエージェントでも使う道具として core にある。
+core に置かないのは特定のエージェント製品のためだけにあるものに限り、複数のエージェントで使う道具は core に置いてよい。
+エージェントが MCP で操作するブラウザ (cask `browseros-neo`) はこれに当たり、MCP を話すどのエージェントからも
+使えるので core の cask にある。MCP の接続の宣言は、使う利用側がエージェントの設定に書く。
 
 以前の core は Claude Code の設定と cask を宣言していた (`move-claude-code-to-consumer` で外した)。core が宣言を外す
 変更を利用側で受けるときの手順 (lock の更新と宣言の追加を 1 コミットにする、lock だけを上げた世代を評価で止める
