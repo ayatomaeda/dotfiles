@@ -63,7 +63,7 @@
       "google-chrome"
       "httpie-desktop"
       "obsidian"
-      "orca"
+      "stablyai/orca/orca"
       "visual-studio-code"
     ];
 
