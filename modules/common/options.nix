@@ -6,8 +6,8 @@
 # 現在の option:
 #   onePassword.enable → 2 (hostPlatform から導出)
 #   git.signingKeyName → 1 (利用側が与える。core は値を持たない。select-signing-key-by-name)
-#   git.unattendedSigningKey → 1 (利用側が与える。無人の署名に使う鍵のファイルの場所。
-#                              unattended-git-signing)
+#   git.unattendedSigningKey → 1 (利用側が与える。署名と github.com への push に使う鍵のファイルの
+#                              場所。unattended-git-signing、orca-ready-core)
 #
 # かつてあった git.signingKey (公開鍵の文字列) は git.signingKeyName に置き換えた。
 # 与えた構成は、移行先を示すメッセージで評価に失敗する (下の mkRemovedOptionModule)。
@@ -96,25 +96,29 @@ in
       default = null;
       example = ".ssh/unattended-signing/id_ed25519";
       description = ''
-        無人の署名に使う鍵のファイルの、ホームからの相対パス (unattended-git-signing)。
+        署名と github.com への push に使う鍵のファイルの、ホームからの相対パス
+        (unattended-git-signing、orca-ready-core)。
 
         **利用側が値を与える**のがこの option の存在理由。鍵の場所は環境ごとに違う。
 
-        環境変数 DOTFILES_GIT_UNATTENDED_SIGNING が 1 のプロセスだけが、この鍵で
-        1Password の承認なしに署名する (git.nix)。席を外している間も動く自動化の
-        プロセスのための経路で、その環境変数をどのプロセスに立てるかは利用側が決める。
-        環境変数の値で鍵の場所は与えられない (与えられると、名前による選択を
-        user.signingkey と同じように迂回できる)。
+        このパスに秘密鍵と .pub の両方がある Mac では、ssh 越しのシェルかどうかによらず、
+        git の署名 (git.nix) と github.com への ssh の認証 (ssh.nix) にこの鍵を使い、
+        1Password の承認を求めない。鍵のファイルを置いた Mac では、所有者の手の操作も、
+        ssh で入ったシェルも承認なしになる。鍵のファイルが無い Mac では、署名は
+        signingKeyName で選ぶ 1Password か転送された agent の経路で行う。
+        経路を環境変数で選ばず、鍵の場所も環境変数の値で与えられない (与えられると、
+        名前による選択を user.signingkey と同じように迂回できる)。
 
         - 鍵は利用側が手で作る。パスフレーズの無い SSH の秘密鍵をこのパスに、
           公開鍵を同じパスに .pub を付けて置く (権限 600)。core は鍵を作らず、
           鍵の中身は Nix store に入らない。
-        - 鍵のファイルのどちらかが無いと、そのことを標準エラーに出し、
-          signingKeyName の 1Password の経路で署名する。
-        - 鍵を読めるプロセスと、環境変数を立てられるプロセスなら、どれでも
-          承認なしに署名できる。止めるときは、署名を検証する側 (GitHub など) から
-          公開鍵を消し、鍵のファイルを消す。
-        - null のときは環境変数を無視し、生成物はこの経路を持たない版と同じになる。
+        - 鍵のファイルが片方だけのときは、どちらが無いかを標準エラーに出して、
+          ほかの経路で署名する。両方が無いときは何も出さない。
+        - 秘密鍵から導いた公開鍵が .pub と一致しない (パスフレーズがあるときを含む) と、
+          ほかの経路に戻らずに署名を止める。鍵のファイルがある Mac のすべての署名が止まる。
+        - 鍵を読めるプロセスなら、どれでも承認なしに署名と push ができる。止めるときは、
+          GitHub から Signing Key と Authentication Key を消し、鍵のファイルを消す。
+        - null のときは、生成物 (git の設定、署名のスクリプト、ssh の設定) にこの経路が入らない。
       '';
     };
   };

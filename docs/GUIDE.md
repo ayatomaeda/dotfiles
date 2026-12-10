@@ -96,18 +96,18 @@ delta の画面は `less` なので、`q` で終了、`/` で検索、`n` / `N` 
 続く `user.signingKey needs to be set` に従って `user.signingkey` を設定しない — 名前による選択が
 黙って外れる。読み方は README の「コミット署名」。
 
-利用側が `dotfiles.git.unattendedSigningKey` を与えた環境では、環境変数 `DOTFILES_GIT_UNATTENDED_SIGNING=1` を
-立てたプロセスだけが、そのファイルの鍵で承認なしに署名する (README の「無人の署名」)。どちらの鍵が選ばれるかは、
-鍵を選ぶスクリプトを直接実行すると分かる (一覧を取るだけで、承認は出ない)。
+利用側が `dotfiles.git.unattendedSigningKey` を与え、その場所に鍵のファイル (秘密鍵と `.pub`) を置いた Mac では、
+ssh 越しのシェルかどうかによらず、署名と github.com への push にそのファイルの鍵を使い、承認を求めない
+(README の「無人の署名」)。どの鍵が選ばれるかは、鍵を選ぶスクリプトと `ssh -G` で分かる (どちらも承認は出ない)。
 
 ```sh
-$ DOTFILES_GIT_UNATTENDED_SIGNING=1 "$(git config gpg.ssh.defaultKeyCommand)"   # 無人の鍵 (無ければ知らせて 1Password の鍵)
-$ "$(git config gpg.ssh.defaultKeyCommand)"                                     # 1Password の鍵
+$ "$(git config gpg.ssh.defaultKeyCommand)"     # 署名の鍵 (鍵のファイルがあればその .pub、無ければ名前で選んだ鍵)
+$ ssh -G github.com | grep -E '^identit'        # push の鍵 (鍵のファイルがあれば identitiesonly yes、identityagent none)
 ```
 
 ## ssh
 
-- 鍵は 1Password の SSH agent が持つ。ディスク上に秘密鍵は無い
+- 鍵は 1Password の SSH agent が持つ。ディスク上に秘密鍵は無い (例外は、利用側が鍵のファイルを置いた Mac の github.com への ssh。上の「git」)
 - 同じホストへの接続は、切断後 10 秒間使い回される (`ControlPersist`)。続けて `scp` / `ssh` しても再認証しない。github.com は対象外
 
 ## Ghostty
@@ -127,34 +127,6 @@ $ "$(git config gpg.ssh.defaultKeyCommand)"                                     
 | `⌘⇧,` | 設定の再読み込み (switch で Ghostty の設定を変えた後) |
 
 全一覧は `ghostty +list-keybinds`。
-
-## tmux
-
-prefix は既定の `Ctrl-b`。マウスを有効にしてあり、履歴は 50000 行、色は 256 色 + 24bit。
-
-| キー | 動き |
-|---|---|
-| `Ctrl-b c` | 新しいウィンドウ |
-| `Ctrl-b %` / `Ctrl-b "` | 左右 / 上下に分割 |
-| `Ctrl-b` + 矢印 | ペイン移動 |
-| `Ctrl-b d` | デタッチ (`tmux a` で戻る) |
-
-### スクロールとコピー (copy-mode)
-
-ホイールか `Ctrl-b [` で copy-mode に入る。copy-mode の間は右端にスクロールバーが出る。
-キー操作は vi 式。
-
-| キー | 動き |
-|---|---|
-| ホイール / `Ctrl-u` `Ctrl-d` | スクロール / 半ページ移動 |
-| `[` / `]` | 前 / 次のプロンプトへ (長い出力の先頭に戻る) |
-| `?` / `/` | 上 / 下へ検索 (`n` `N` で次へ) |
-| `v` / `V` / `Ctrl-v` | 選択開始 / 行選択 / 矩形選択 |
-| `y` | コピーして copy-mode を抜ける |
-| マウスでドラッグ | コピー (スクロール位置はそのまま) |
-| `q` | copy-mode を抜ける |
-
-コピーは macOS のクリップボードに入る。Ghostty 自身の選択を使いたいときは `⌥` を押しながらドラッグ。
 
 ## 設定を変える
 

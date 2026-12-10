@@ -1,7 +1,7 @@
 { pkgs, ... }:
 {
   # CLI ツールを Nix ネイティブで宣言的に管理。
-  # git / tmux / 端末ツール (jq / ripgrep / fd 等) / neovim は programs.* の
+  # git / 端末ツール (jq / ripgrep / fd 等) / neovim は programs.* の
   # native モジュールへ移したため除外 (terminal.nix / neovim.nix)。
   # ここに残すのは native モジュールを持たないものだけ。
   #
