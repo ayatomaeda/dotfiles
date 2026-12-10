@@ -14,13 +14,13 @@ flake の input として取り込み、ホストの構成と環境固有の値 
 
 | 出力 | 中身 |
 |---|---|
-| `homeModules.default` | home-manager のモジュール (`modules/common/`)。zsh / git / tmux / 端末のツール / Ghostty / ssh / neovim の設定と、どの環境でも使う CLI ツール |
+| `homeModules.default` | home-manager のモジュール (`modules/common/`)。zsh / git / 端末のツール / Ghostty / ssh / neovim の設定と、どの環境でも使う CLI ツール |
 | `darwinModules.default` | nix-darwin のモジュール (`modules/darwin/`)。Nix の設定 (flakes の有効化、channel の無効化。設定と daemon は nix-darwin が管理する)、sshd の認証方式、home-manager の統合の設定、どの環境でも使う cask と App Store アプリのリスト (cask のための非公式 tap を含む) |
 | `darwinConfigurations.example` | **評価用の例の構成 (実在のホストではない)**。CI が評価して、モジュールが利用側なしでも壊れていないことを確かめる。利用側の書き方の見本も兼ねる |
 
 | ファイル / ディレクトリ | 役割 |
 |---|---|
-| `modules/common/` | `options` / `packages` / `zsh` / `git` / `tmux` / `terminal` / `ghostty` / `ssh` / `neovim` |
+| `modules/common/` | `options` / `packages` / `zsh` / `git` / `terminal` / `ghostty` / `ssh` / `neovim` |
 | `modules/darwin/` | macOS 共通の設定と `homebrew.nix` (リストだけ) |
 | `docs/GUIDE.md` | 使えるようになっているキー・コマンドの早見表と、設定を変えるときに書く場所 |
 | `docs/CONSUMER-GUIDE.md` | 利用側のリポジトリの作り方と運用の手引き。所有者の家の構成を情報源にし、冒頭の `最終照合:` はそれと突き合わせた日 |
@@ -94,7 +94,7 @@ core が**読む**値だけを option にしている (`modules/common/options.n
 |---|---|---|
 | `dotfiles.onePassword.enable` | macOS では `true` | 1Password の SSH agent を ssh の認証と git の署名に使う |
 | `dotfiles.git.signingKeyName` | `null` | 署名に使う鍵の、1Password の項目名 (下の「コミット署名」)。`null` なら署名の設定を出力しない。空文字列は受け付けない |
-| `dotfiles.git.unattendedSigningKey` | `null` | 無人の署名に使う鍵のファイルの、ホームからの相対パス (下の「無人の署名」)。`/` と `~` で始まる値と、`..` の要素を含む値は受け付けない |
+| `dotfiles.git.unattendedSigningKey` | `null` | 署名と github.com への push に使う鍵のファイルの、ホームからの相対パス (下の「無人の署名」)。`/` と `~` で始まる値と、`..` の要素を含む値は受け付けない |
 
 `dotfiles.git.signingKey` (公開鍵の文字列) は廃止した。与えた構成は、`signingKeyName` へ移すよう
 案内するメッセージで評価に失敗する。
@@ -110,7 +110,7 @@ core のモジュールが正しく動くために、利用側の宣言に頼っ
 | Ghostty の設定 (`package = null`、`font-family`) | Ghostty 本体と 2 つのフォント。core の Homebrew のリストにあるが、効くのは `homebrew.enable = true` のときだけ |
 | 1Password の SSH agent と `op-ssh-sign` | 1Password のアプリ (同上) と、その SSH agent の有効化 |
 | 署名鍵を項目名で選ぶ (`dotfiles.git.signingKeyName`) | 署名する Mac と、ssh の接続元のどれの 1Password にも、その名前の SSH Key の項目が**ちょうど 1 つ**あり、SSH agent がその鍵を出していること |
-| 無人の署名 (`dotfiles.git.unattendedSigningKey`) | 鍵のファイル (パスフレーズなしの秘密鍵と `.pub`) を手で作り、署名を検証する側 (GitHub なら Signing Key) に登録すること。どのプロセスに環境変数 `DOTFILES_GIT_UNATTENDED_SIGNING=1` を立てるかも利用側が決める |
+| 無人の署名 (`dotfiles.git.unattendedSigningKey`) | 鍵のファイル (パスフレーズなしの秘密鍵と `.pub`) を、承認なしに署名と push をさせる Mac にだけ手で作り、GitHub に Signing Key と Authentication Key の両方で登録すること |
 | 対話 zsh の補完の初期化 (`compinit`) は home-manager の `~/.zshrc` の 1 回だけ。`darwinModules.default` が nix-darwin の全ユーザー向けの `compinit` を止める | home-manager の darwin モジュールの読み込み (1 行目と同じ)。**home-manager を使わないアカウントの対話 zsh には、補完の初期化が無い** |
 | ssh 越しのシェルは、転送された agent で git の操作と署名を行う (接続先の同じユーザーのプロセスが接続元の鍵を使える) | **agent を転送する先は、所有者の端末に限る** (`programs.ssh.settings.<host>.ForwardAgent`)。core は転送を有効にしない |
 
@@ -132,10 +132,39 @@ core は、特定のエージェント製品の設定 (Claude Code の `settings
 core に置かないのは特定のエージェント製品のためだけにあるものに限り、複数のエージェントで使う道具は core に置いてよい。
 エージェントが MCP で操作するブラウザ (cask `browseros-neo`) はこれに当たり、MCP を話すどのエージェントからも
 使えるので core の cask にある。MCP の接続の宣言は、使う利用側がエージェントの設定に書く。
+エージェントを並べて動かす作業場所の Orca (cask `orca`、下の「Orca」) も、どのエージェントを並べるかによらず使うので
+core の cask にある。Orca の中で動かすエージェントの設定 (エージェント向けの skill、エージェントの設定) は、使う利用側が持つ。
 
 以前の core は Claude Code の設定と cask を宣言していた (`move-claude-code-to-consumer` で外した)。core が宣言を外す
 変更を利用側で受けるときの手順 (lock の更新と宣言の追加を 1 コミットにする、lock だけを上げた世代を評価で止める
 assertion) は、[`docs/CONSUMER-GUIDE.md` の「日々の運用」](docs/CONSUMER-GUIDE.md#6-日々の運用) にある。
+
+## Orca
+
+AI のコーディングエージェントを並べて動かす作業場所として、Orca を core の Homebrew のリストから入れる
+(`modules/darwin/homebrew.nix`。非公式 tap `stablyai/orca` を `trusted = true` で宣言し、cask `orca` を足している)。
+エージェントごとの worktree とペイン、エージェントの状態の表示、別の Mac で動く Orca への接続を 1 つのアプリで持つ。
+効くのは、ほかの cask と同じく利用側が `homebrew.enable = true` にしたときだけ。
+
+- **CLI (`orca`) は cask が Homebrew の `bin` に置くもの** (`/opt/homebrew/bin/orca`) を使う。アプリの中の
+  「CLI を入れる」は、宣言の外の場所に CLI を置くので使わない。
+- **版は Orca 自身が上げる。** cask が `auto_updates true` なので、利用側の `onActivation.upgrade` が `false` でも
+  Orca は自分で更新する。宣言で版を固定しない。
+- Orca の端末のシェルは、home-manager が生成した `~/.zshenv` と `~/.zshrc` を読む。人間と Orca の中のエージェントが
+  同じシェル構成を使う。
+
+### テレメトリを止める (入れた後に最初にする操作)
+
+Orca は、入れた直後は利用状況を送る設定になっている。**core は宣言 (環境変数、Orca の管理ポリシー、LaunchAgent) では
+止めない。** 各 Mac で、入れた後に最初の操作として Orca の設定で止める。
+
+1. switch の後に Orca を起動する。
+2. ほかの操作の前に Settings → Privacy を開き、テレメトリをオフにする。
+3. Orca を終了して起動し直し、Settings → Privacy のトグルがオフのままであることを確かめる。
+
+- **オフにするまでの起動では、利用状況を送りうる** (オフにする操作自体も、オフにしたという 1 件を送る)。
+- 前に Orca を動かしたことのある Mac には、そのときのデータ (`~/Library/Application Support/Orca/`) が残っていることが
+  ある。保存された状態は分からないので、その Mac でも同じ手順で確かめる。
 
 ## 変更を試す、反映する
 
@@ -352,13 +381,25 @@ git が必ず添える文言で、これに従って `user.signingkey` を設定
 
 ### 無人の署名
 
-席を外している間も動く自動化のプロセス (コーディングのエージェントなど) は、1Password の承認を
-押せないので、上の経路では署名で止まる。`dotfiles.git.unattendedSigningKey` に鍵のファイルの場所を
-与えると、環境変数 `DOTFILES_GIT_UNATTENDED_SIGNING=1` が立ったプロセスだけが、そのファイルの鍵で
-**承認なしに**署名する。1Password と画面がロックしていても署名できる (実測)。
+1Password の承認を押せない場面 (席を外している間も動くエージェント、画面をロックした Mac) では、上の経路は署名で
+止まる。`dotfiles.git.unattendedSigningKey` に鍵のファイルの場所を与え、その場所に鍵のファイル (秘密鍵と `.pub`) を
+置いた Mac では、git の署名と github.com への push にそのファイルの鍵を使い、**承認を求めない**。1Password と画面が
+ロックしていても署名できる (実測)。
 
-- **環境変数はスイッチで、値で鍵の場所は与えられない。** 場所は評価のときにスクリプトに埋め込む。
-  値で場所を与えられると、名前による選択を `user.signingkey` と同じように迂回できるため。
+鍵は次の順で選ぶ (`modules/common/git.nix` の署名のラッパーと鍵を選ぶコマンド、`modules/common/ssh.nix` の github.com の
+`Match` が同じ判定を使う)。
+
+1. 鍵のファイルが両方ある → ファイルの鍵。**ssh 越しのシェルでも、こちらが先になる。**
+2. ssh 越しのシェル (下の「入った先での git の操作と署名」) → 転送された agent から名前で選ぶ。
+3. それ以外 → その Mac の 1Password から名前で選ぶ。
+
+- **鍵のファイルを置いた Mac では、所有者の手の操作も、ssh で入ったシェルも、承認なしに署名して push する。**
+  転送で承認を接続元に出す仕組みが効くのは、鍵のファイルの無い Mac に入ったときだけになる。
+- github.com への ssh は、鍵のファイルが両方あるとき、その鍵だけを使う (`IdentityFile`、`IdentitiesOnly yes`、
+  `IdentityAgent none`)。このブロックは 1Password の `Match` より前に出る。github.com 以外の接続先には使わない。
+  確かめるときは `ssh -G github.com | grep -E '^identit'`。
+- **経路を環境変数で選ばない。鍵の場所も環境変数の値で与えられない。** 場所は評価のときにスクリプトと ssh の設定に
+  埋め込む。値で場所を与えられると、名前による選択を `user.signingkey` と同じように迂回できるため。
 - 鍵は利用側が手で作り、Nix の宣言に入れない (鍵の中身は store に入らない)。
   秘密鍵を option のパスに、公開鍵を同じパスに `.pub` を付けて置く。
 
@@ -367,28 +408,45 @@ git が必ず添える文言で、これに従って `user.signingkey` を設定
   ssh-keygen -t ed25519 -N '' -C <鍵の名前> -f ~/.ssh/<dir>/id_ed25519
   ```
 
-- 公開鍵を、署名を検証する側に登録する。GitHub では Settings → SSH and GPG keys に **Signing Key** として
-  足すと、コミットもタグも Verified になる (実測)。
-- スイッチは ssh 越しかどうかの判定より先に見る。ssh 越しのシェルでも、ファイルの鍵で署名する。
-- スイッチが立っていても鍵のファイルのどちらかが無いと、次のように知らせて、上の 1Password の経路で署名する。
-  鍵を置いていない Mac で同じ設定を使っても、今までどおりに動く。
+- 公開鍵を GitHub の Settings → SSH and GPG keys に **Signing Key** と **Authentication Key** の両方で足す。
+  Signing Key で、コミットもタグも Verified になる (実測)。
+- 鍵のファイルが 2 つとも無い Mac では、何も出さずに 2 か 3 の経路を使う。鍵を置かない Mac で同じ設定を使っても、
+  今までどおりに動く。
+- 片方だけがあるときは、どちらが無いかと見た場所を出して、2 か 3 の経路で署名する。
 
   ```
-  git-ssh-signing-key: 無人の署名の鍵が無いので、1Password の経路で署名する (見た場所: … と ….pub)
+  git-ssh-signing-key: 鍵のファイルの公開鍵 (.pub) が無いので、ファイルの鍵を使わずに署名する (無い: ….pub。ある: …)
   ```
 
-- 秘密鍵から導いた公開鍵と `.pub` が一致しないとき (片方だけを作り直した、秘密鍵にパスフレーズがある) は、
-  1Password に戻らずに止まる。`ssh-keygen -y -f <鍵> > <鍵>.pub` で `.pub` を作り直す。
-- `signingKeyName` も与える。無人の署名は 1Password の署名の設定の中の経路で、`signingKeyName` が無いと
+- `signingKeyName` も与える。ファイルの鍵は 1Password の署名の設定の中の経路で、`signingKeyName` が無いと
   (または `onePassword.enable` が false だと) 評価に失敗する。
-- スイッチが立っていないプロセス (所有者の手の操作) は、鍵のファイルがあっても今までどおり 1Password で署名する。
-- 署名の検証 (`git verify-commit`、`git log --show-signature`) は、スイッチの有無で変わらない。
-- option が `null` のときは環境変数を無視し、生成物もこの経路を持たない版と同じになる。
+- 署名の検証 (`git verify-commit`、`git log --show-signature`) は、鍵の選び方で変わらない。
+- option が `null` のときは、生成物 (git の設定、署名のスクリプト、ssh の設定) にこの経路が入らない。
 
-**鍵のファイルを読めるプロセスと、スイッチを立てられるプロセスなら、どれでも承認なしに署名できる。**
-この性質を受け入れられる環境でだけ使う。止めるときは、検証する側 (GitHub) から公開鍵を消し、鍵のファイルを消す
-(消すと、スイッチの立ったプロセスも 1Password の経路に戻る)。GitHub は、公開鍵を消す前に Verified と判定した
-コミットを、消した後も Verified のまま残す。
+**鍵の食い違いで、その Mac のすべての署名が止まる。** 秘密鍵から導いた公開鍵が `.pub` と一致しないとき、署名は
+1Password に戻らずに止まる (別の鍵で黙って署名しないため)。鍵のファイルが既定の経路なので、手の操作も ssh 越しの
+シェルも含めて、その Mac の署名がすべて止まる。メッセージで場合が分かる。
+
+| メッセージ | 直し方 |
+|---|---|
+| 鍵のファイルの秘密鍵から公開鍵を導けない (秘密鍵にパスフレーズがあるか、読めない) | `ssh-keygen -p -f <鍵>` でパスフレーズを外す。または鍵のファイルを 2 つとも消して 1Password の経路に戻す |
+| 鍵のファイルの公開鍵が秘密鍵と一致しない (.pub が古い) | `ssh-keygen -y -f <鍵> > <鍵>.pub` で `.pub` を作り直す |
+
+**鍵のファイルの無い Mac では、Orca が一部のエージェントのペインに立てる偽の `SSH_CONNECTION` で、署名と push が
+失敗しうる。** Orca は、遠隔の画面 (別の Mac の Orca やスマホ) から使うワークスペースで一部のエージェントを起動するとき、
+`SSH_CONNECTION` が無ければ `SSH_CONNECTION='127.0.0.1 0 127.0.0.1 0'` を立てる。そのペインの `SSH_AUTH_SOCK` は
+Orca のプロセスの値 (launchd の実在するソケット) のままなので、判定は ssh 越しのシェルとみなす。署名は鍵の無い
+launchd の agent を見て止まり、github.com への ssh も 1Password の `Match` が外れて認証に失敗しうる。鍵のファイルの
+ある Mac では、鍵のファイルが先なので影響しない。
+
+**鍵のファイルを読めるプロセスなら、どれでも承認なしに署名と push ができる。** この性質を受け入れられる環境でだけ
+使う。止めるときは、GitHub から Signing Key と Authentication Key を消し、鍵のファイルを消す (消すと、その Mac は
+2 か 3 の経路に戻る)。GitHub の鍵だけを消すと、push は `IdentityAgent none` のまま失敗し、1Password に戻らない。
+GitHub は、公開鍵を消す前に Verified と判定したコミットを、消した後も Verified のまま残す。
+
+以前は、環境変数 `DOTFILES_GIT_UNATTENDED_SIGNING=1` が立ったプロセスだけがファイルの鍵を使い、github.com への push の
+鍵は利用側がエージェントの設定の `GIT_SSH_COMMAND` で選んでいた (`orca-ready-core` で外した)。エージェントの設定に
+残っていても鍵の選び方とは食い違わないが、要らない。
 
 ### 移行 (`signingKey` から)
 
@@ -424,20 +482,18 @@ authenticationmethods publickey
 コミット署名は転送された agent を使い、**1Password の承認は接続元に出る**。
 
 - 転送された agent を使うのは、`SSH_CONNECTION` があり、`SSH_AUTH_SOCK` のソケットが実在するとき (ssh 越しの
-  シェル。tmux は detach で環境を戻さないので、切断後の古い値はソケットの有無で見分ける)。そのときは 1Password の
+  シェル。ssh 越しのシェルから起動して長く残るプロセスは切断の後も古い `SSH_CONNECTION` を持つので、ソケットの有無で
+  見分ける)。そのときは 1Password の
   `Match` ブロック (`modules/common/ssh.nix`) の `IdentityAgent` が適用されず、署名は `ssh-keygen` が行う
   (`modules/common/git.nix`)。署名鍵も、転送された agent の一覧から名前で選ぶ (上の「コミット署名」)。
   TTY なしの実行 (`ssh <host> 'git -C … fetch'`) でも同じ。
 - 転送中は、接続先の同じユーザーのプロセスが接続元の鍵を使える (1Password は承認をアプリ単位で覚える)。
   だから転送は所有者の端末に限る。
-- tmux の既存ペインは、attach またはセッションの切り替えの後の最初のコマンドの前に `SSH_AUTH_SOCK` /
-  `SSH_CONNECTION` を読み直す (`modules/common/tmux.nix`)。attach し直した側の Mac の
-  1Password が使われる。既に動いている tmux サーバーでは、
-  `tmux source-file ~/.config/tmux/tmux.conf` で設定を読み直すまで効かない。
-- **attach し直す前から動いているプロセス (エディタ、Claude Code など) は古い環境のまま。**
-  attach し直した後に起動し直す。
-  - 接続先の Mac の前で起動したものを接続元から使うと、承認が接続先に出る。
-  - 接続元から attach 中に起動したものは、切断後は接続先の 1Password に戻る。
+- **入った先に鍵のファイルがあれば、署名と github.com への push は転送された agent ではなく鍵のファイルを使う**
+  (上の「無人の署名」)。転送された agent を使うのは、鍵のファイルの無い Mac に入ったときと、github.com 以外への ssh。
+- **判定は環境変数なので、プロセスは起動したときの環境のまま判定する。** 接続先の Mac の前で起動したプロセスを
+  接続元から使っても、承認は接続先に出る。ssh 越しに起動したプロセスは、切断した後は接続先の 1Password に戻る
+  (転送ソケットが消えるため)。
 - 接続元がスリープして応答しなくなると、接続が切れるまで転送先が選ばれ、git の操作が待たされる。
   sshd は応答しない接続を約 1 分 (15 秒 × 4 回) で切る (`modules/darwin/default.nix`)。
 - 同じ Mac のローカルと ssh 越しの両方から、10 秒以内に続けて相手の Mac へ ssh すると、

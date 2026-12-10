@@ -34,7 +34,7 @@ flake の input として取り込み、ホストの構成と環境固有の値�
 flake.nix          darwinModules.default / homeModules.default (input は持たない)
 modules/darwin/    macOS 共通 (Nix 設定・sshd・home-manager の統合) + homebrew.nix (共通のリスト)
 modules/common/    OS 非依存のユーザー設定
-                   (options / packages / zsh / git / tmux / terminal / ghostty /
+                   (options / packages / zsh / git / terminal / ghostty /
                     ssh / neovim)
 ```
 
@@ -44,12 +44,15 @@ modules/common/    OS 非依存のユーザー設定
   のどちらかに限る。定数を option に置き換えない** — 指し先が増えるだけで何も表現しない。
   core が読まない値 (git の identity、ssh の接続先など) は option にせず、利用側が標準の option に
   直接書く (モジュールシステムがマージする)。
-  現在の option は `onePassword.enable` (既定値を `hostPlatform` から導出) と
-  `git.signingKeyName` (1Password の項目名。利用側が与える) の 2 つ。廃止した `git.signingKey`
-  は `mkRemovedOptionModule` で移行先を示して止める。
+  現在の option は `onePassword.enable` (既定値を `hostPlatform` から導出)、
+  `git.signingKeyName` (1Password の項目名。利用側が与える)、`git.unattendedSigningKey`
+  (署名と github.com への push に使う鍵のファイルの場所。利用側が与える) の 3 つ。廃止した
+  `git.signingKey` は `mkRemovedOptionModule` で移行先を示して止める。
   1Password 固有のパス (agent のソケット、`op-ssh-sign`) は `modules/common/one-password.nix`
   (値だけのファイル。`imports` に入れない) にあり、`ssh.nix` と `git.nix` が `import` して
-  gate の内側でだけ使う。定数なので option にしない。
+  gate の内側でだけ使う。定数なので option にしない。鍵のファイルの場所と判定は
+  `modules/common/unattended-key.nix` (option の値を受け取る関数。同じく `imports` に入れない) が組み、
+  `git.nix` と `ssh.nix` が `import` して使う。
   モジュール間の受け渡しに使うものは `internal = true` を付けて設定項目と区別する。
 - **リストに置いたものは、すべての利用側に入る。** `home.packages` と Homebrew のリストは
   利用側で引けない。どの環境でも使うものだけを置く。
@@ -144,24 +147,31 @@ dry-run、評価) までを担当する。このリポジトリの変更は、�
   署名は `git.nix` のラッパーが `op-ssh-sign` ではなく `ssh-keygen` を選ぶ。
   - 判定に `SSH_TTY` を使わない (1Password 公式の例はこれ)。TTY なしの実行
     (`ssh <host> 'git …'`) で空になり、`op-ssh-sign` も `failed to fill whole buffer` で失敗する。
-  - **ソケットの実在も見る。** tmux は detach で環境を戻さないので、ssh で attach して
-    切断した後、接続先の Mac の前のペインに古い `SSH_CONNECTION` が残る。`SSH_CONNECTION` だけで
-    判定すると、ローカルの git の操作と署名が消えたソケットを見て失敗する。条件は
+  - **ソケットの実在も見る。** ssh 越しのシェルから起動して長く残るプロセス (`nohup` したもの、
+    ssh 越しに起動したアプリ) は、切断の後も古い `SSH_CONNECTION` を持つ。`SSH_CONNECTION` だけで
+    判定すると、そのプロセスの git の操作と署名が消えたソケットを見て失敗する。条件は
     `ssh.nix` の 1Password の `Match` と `git.nix` の `isForwarded` の 2 か所にあり、そろえておく。
     `isForwarded` は 1 つの文字列で、署名のラッパーと署名鍵を選ぶコマンド
     (`gpg.ssh.defaultKeyCommand`) の両方に埋め込まれる。
+  - **鍵のファイルの判定は、転送の判定より先に見る** (`orca-ready-core`)。利用側が
+    `dotfiles.git.unattendedSigningKey` を与え、その場所に秘密鍵と `.pub` の両方がある Mac では、
+    ssh 越しのシェルでも、署名のラッパー、署名鍵を選ぶコマンド、`ssh.nix` の github.com の `Match`
+    (`IdentitiesOnly yes`、`IdentityAgent none`) がその鍵を使う。判定は `unattended-key.nix` が 1 か所で組み、
+    3 か所が同じ文字列を埋め込む。github.com の `Match` は 1Password の `Match` より前に出なければならず、
+    その順は属性名ではなく `lib.hm.dag.entryBefore [ "onePassword" ]` で決めている。経路を環境変数で選ばない
+    (以前のスイッチ `DOTFILES_GIT_UNATTENDED_SIGNING` は外した)。
   - `Match exec` の変数は引用符で囲む。`$SHELL` が sh / bash だと値が分割され、
     ssh のたびに `test: too many arguments` が出る。
   - sshd の `ClientAliveInterval 15` / `ClientAliveCountMax 4` を外さない。スリープした Mac からの接続の
-    転送ソケットが残り続け、ssh で attach して切断した後の tmux のペイン (古い `SSH_CONNECTION` が残る) が
+    転送ソケットが残り続け、ssh 越しのシェルから起動して残ったプロセス (古い `SSH_CONNECTION` を持つ) が
     転送されたと判定し続けて、署名が応答しない agent で止まる。
   - **転送は利用側が、所有者の端末への接続にだけ宣言する** (`programs.ssh.settings.<host>.ForwardAgent`)。
     このリポジトリは転送を有効にしない。`-A` に頼らない —
     多重化接続では先に立った master が転送の有無を決め、後から `-A` を付けても効かない (実測)。
-  - **判定は環境変数なので、古い環境を持つプロセスは誤る。** tmux の既存ペインは
-    `tmux.nix` の `preexec` フックが読み直すが、フック配列はシェルスナップショットに載らない
-    ので **Claude Code のシェルには効かない**。接続先の Mac の前で起動した Claude Code を
-    接続元からの attach で使うと、承認は接続先に出る。attach 後に起動し直す。
+  - **判定は環境変数なので、プロセスは起動したときの環境で判定する。** 接続先の Mac の前で起動した
+    プロセスを接続元から使うと、承認は接続先に出る。ssh 越しに使うなら、ssh 越しのシェルから起動し直す。
+    core はかつて、端末のマルチプレクサの既存ペインの環境を読み直すフックを持っていた (`orca-ready-core` で
+    マルチプレクサとともに外した)。
   - 環境変数に頼らない判定 (ssh-agent-switcher、自作の走査スクリプト) を一度設計して
     捨てた。応答しない接続での停止や中継の循環など、自作部分に穴が続いたため。
     定番の構成を一部の状況だけで退けないこと (`remote-agent-forwarding` design の経緯)。
@@ -197,15 +207,14 @@ dry-run、評価) までを担当する。このリポジトリの変更は、�
   この変数は export されるので、そのシェルから起動したものはすべて受け継ぎ、読み込みを飛ばす。
   `exec zsh -l` や新しい子シェルでも同じで、変数を足した直後に空のままになる (実測)。
   - 手元のシェルは `unset __HM_SESS_VARS_SOURCED; exec zsh -l` で入れ直す。
-  - tmux の新しいペインはサーバーの環境を受け継ぐので、サーバーを起動し直すまで入らない。
   - 起動中の Claude Code のシェルも古い環境のまま。起動し直す。
   - 端末のアプリの新しいウィンドウは launchd から起動するので入る。
   「switch したのに変数が空」と言われたら、まず `echo $__HM_SESS_VARS_SOURCED` を見る。
 
 - **補完の dump は「zsh の版」と「fpath の個数」を鍵にした cache — 鍵が起動の仕方で揺れると、起動のたびに作り直す**
   (`single-zsh-compinit`) — `compinit` は dump (`~/.zcompdump-<実体>-<版>`) の 1 行目のファイルの個数と zsh の版が今の
-  シェルと違えば作り直す (1 回 0.5 秒ほど)。かつてはシェルから起動したシェル (tmux のペイン、エージェントの
-  シェル) が 1 秒以上かかっていた。揺れの元は 3 つで、それぞれ次の宣言で止めている。外さない。
+  シェルと違えば作り直す (1 回 0.5 秒ほど)。かつてはシェルから起動したシェル (`exec zsh` で起動し直したシェル、
+  エージェントのシェル) が 1 秒以上かかっていた。揺れの元は 3 つで、それぞれ次の宣言で止めている。外さない。
   - **2 回の `compinit`** — nix-darwin の `/etc/zshrc` と home-manager の `~/.zshrc` が別々の fpath を数えていた。
     `modules/darwin/default.nix` の `enableGlobalCompInit = false` で home-manager の 1 回にしている。home-manager 側を
     止める形にしない (nix-darwin の無い環境で `compdef` が無くなり、fzf と zoxide の初期化が落ちる)。

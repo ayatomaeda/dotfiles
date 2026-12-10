@@ -216,7 +216,7 @@ CI は対象を宣言から取り出す (`builtins.attrNames`) ので、ホス�
   };
 
   dotfiles.git.signingKeyName = "<項目名>";
-  # 無人の署名の鍵 (エージェントを置く Mac でだけファイルを作る)。
+  # 無人の署名の鍵 (承認なしに署名と push をさせる Mac でだけファイルを作る)。
   dotfiles.git.unattendedSigningKey = ".ssh/<dir>/id_ed25519";
 
   programs.ssh.settings = {
@@ -232,20 +232,21 @@ CI は対象を宣言から取り出す (`builtins.attrNames`) ので、ホス�
 - **git の identity** は GitHub の noreply のアドレス。
 - **署名鍵** は 1Password の項目名で指す。公開鍵の写しは置かない
   ([`README.md` の「コミット署名」](../README.md#コミット署名))。
-- **無人の署名** は、エージェントが席を外している間も署名できるようにするためのもの
-  ([`README.md` の「無人の署名」](../README.md#無人の署名))。家の形は次のとおり。
-  - 鍵はエージェントを動かす Mac 1 台にだけ、手で作る (パスフレーズなし、権限 600)。ほかの Mac では、
-    スイッチが立っても鍵が無いので、知らせを出して 1Password で署名する。
-  - スイッチ `DOTFILES_GIT_UNATTENDED_SIGNING=1` と `GIT_SSH_COMMAND` は、**エージェントの設定の環境変数**にだけ置く。
-    シェルの環境 (`home.sessionVariables`) と git の設定に置くと、所有者の手の署名と push まで承認なしになる。
-  - 同じ鍵を GitHub に Signing Key と Authentication Key の両方で登録し、エージェントの git の ssh は
-    `GIT_SSH_COMMAND` の小さなスクリプトでその鍵に固定する。スクリプトは、鍵のファイル (秘密鍵と `.pub`) が
-    揃っていれば `ssh -o IdentityAgent=none -o IdentitiesOnly=yes -i <鍵>` で接続し、揃っていなければ素の `ssh` に任せる。
-    `IdentityAgent=none` が無いと、1Password の agent や転送された agent の鍵が先に出て、承認で止まる。
-    git が ssh の種類を名前で決められるように `GIT_SSH_VARIANT=ssh` も置く。
-  - 止めるときは、GitHub の 2 つの鍵と、手元の鍵のファイルを消す。GitHub の鍵だけを消すと、エージェントの push は
-    `IdentityAgent=none` のまま失敗し、1Password に戻らない。
+- **無人の署名** は、席を外している間も動くエージェントが、承認なしに署名と github.com への push をできるように
+  するためのもの ([`README.md` の「無人の署名」](../README.md#無人の署名))。家の形は次のとおり。
+  - 鍵はエージェントを動かす Mac 1 台にだけ、手で作る (パスフレーズなし、権限 600)。option はすべての Mac で同じ値を
+    与え、鍵のファイルの有無で Mac ごとの振る舞いが決まる。鍵のファイルの無い Mac では、何も出さずに 1Password
+    (ssh 越しなら転送された agent) で署名する。
+  - **鍵のファイルを置いた Mac では、所有者の手の操作も、ssh で入ったシェルも、その鍵で承認なしに署名して push する。**
+    core は鍵の選び方を環境変数で分けない。手の操作を承認ありに残したい Mac には、鍵のファイルを置かない。
+  - 同じ鍵を GitHub に Signing Key と Authentication Key の両方で登録する。github.com への ssh は、core の
+    `~/.ssh/config` が鍵のファイルのある Mac でだけその鍵に固定する (`IdentitiesOnly yes`、`IdentityAgent none`)。
+  - 止めるときは、GitHub の 2 つの鍵と、手元の鍵のファイルを消す。GitHub の鍵だけを消すと、push は
+    `IdentityAgent none` のまま失敗し、1Password に戻らない。
   - 鍵のファイルを読めるプロセスなら、どれでも承認なしに署名と push ができる。家はこれを受け入れている。
+  - core は環境変数のスイッチ `DOTFILES_GIT_UNATTENDED_SIGNING` を読まない。利用側がスイッチや、push の鍵を選ぶ
+    `GIT_SSH_COMMAND` をエージェントの設定に置いているなら、lock を上げるのと同じ commit で外す (残しても鍵の選び方とは
+    食い違わないが、要らない)。
 - **authorized keys** は `keys/` の公開鍵ファイルを `openssh.authorizedKeys.keyFiles` で読む。家では署名と同じ鍵だが、
   署名の設定とは独立している。switch を `op` (1Password の CLI) に依存させないために、ファイルで持つ。
 - **ssh の接続先** は `programs.ssh.settings`。
@@ -380,6 +381,23 @@ $ brew install --cask --adopt <cask>     # 既存の .app を管理下に取り�
   までを行う。
 - lock を更新したら core のクローンも pull する (`git -C ../dotfiles pull`)。lock とずれても構成には影響しないが、
   エージェントに core の `CLAUDE.md` を読ませているなら、その読み込み先が古くなる。
+
+### lock を上げると起きること (`orca-ready-core` の後)
+
+core が Orca を入れ、tmux を外し、鍵のファイルの選び方を変えた版 (`orca-ready-core`) に lock を上げると、利用側では
+次が起きる。
+
+- **Orca が入る。** Brewfile に `tap "stablyai/orca", trusted: true` と cask `orca` の 2 行が増える
+  (`homebrew.enable = true` の利用側)。各 Mac で、入れた後に最初の操作として Settings → Privacy でテレメトリを
+  オフにする手作業が要る ([`README.md` の「Orca」](../README.md#orca))。
+- **tmux が消える。** home-manager の生成物から `~/.config/tmux/tmux.conf` と `tmux` のパッケージ (tmux の terminfo を含む)、
+  `.zshrc` の tmux のフックが消える。switch は動いている tmux のセッションを止めないので、switch の前に閉じる。
+  使い続けるなら、利用側で `programs.tmux` を宣言する (core の旧い設定は、`orca-ready-core` の前の core の
+  `modules/common/tmux.nix` にある)。
+- **`unattendedSigningKey` を与え、その場所に鍵のファイルを置いた Mac では、その Mac のすべての署名と github.com への
+  push がその鍵になる** (手の操作と ssh 越しのシェルを含む)。与えていなければ、生成される ssh の設定と署名のスクリプトは
+  変わらない。エージェントの設定にスイッチ `DOTFILES_GIT_UNATTENDED_SIGNING` や `GIT_SSH_COMMAND` を置いていれば、
+  外してよい (上の「値の置き方」)。
 
 ### lock の週次更新
 

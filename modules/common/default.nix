@@ -10,7 +10,6 @@
     ./packages.nix
     ./zsh.nix
     ./git.nix
-    ./tmux.nix
     ./terminal.nix
     ./ghostty.nix
     ./ssh.nix

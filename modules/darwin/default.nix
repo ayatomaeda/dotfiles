@@ -43,10 +43,9 @@
   # 既定の ClientAliveInterval は 0 で、頼れるのは TCPKeepAlive (macOS では検出に 2 時間ほど)
   # だけになる。スリープした Mac からの接続は TCP の切断が届かず、転送された agent の
   # ソケットが残り続ける。転送された agent の判定 (ssh.nix の 1Password の Match と git.nix の
-  # isForwarded) は「SSH_CONNECTION があり、ソケットが実在する」で、tmux は detach で環境を
-  # 戻さないので、ssh で attach して切断した後のペインには古い SSH_CONNECTION が残る。
-  # ソケットが残っていると、そのペインの署名は 1Password に戻らず、応答しない agent に向かって
-  # 止まる。約 1 分は、この判定を待たせる時間として許せる長さで選んだ (値は以前から変えていない)。
+  # isForwarded) は「SSH_CONNECTION があり、ソケットが実在する」で、ssh 越しのシェルから起動して
+  # 長く残るプロセスは、切断の後も古い SSH_CONNECTION を持つ。ソケットが残っていると、その
+  # プロセスの署名は 1Password に戻らず、応答しない agent に向かって止まる。約 1 分は、この判定を待たせる時間として許せる長さで選んだ (値は以前から変えていない)。
   # 起きている接続は応答するので、長い処理や放置した対話シェルは切れない。
   services.openssh.extraConfig = ''
     PasswordAuthentication no

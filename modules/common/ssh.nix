@@ -9,11 +9,14 @@
 # ホスト個別の値は `Host *` より前になければならない (github.com の
 # ControlMaster no と `Host *` の ControlMaster auto)。settings."*" は
 # home-manager が必ず最後に出力する (defaultHostBlock を並べ替えの後ろに付ける)。
-# それ以外のブロックは属性名の昇順に出るが、互いに重なるキーワードを持たない。
+# それ以外のブロックは DAG の順 (指定の無いものは属性名の昇順) に出る。重なるキーワードを
+# 持つのは github.com のファイルの鍵の Match と 1Password の Match (どちらも IdentityAgent)
+# だけで、その順は DAG で明示している (下の githubKeyFile)。
 { config, lib, ... }:
 let
   cfg = config.dotfiles;
   onePasswordPaths = import ./one-password.nix;
+  unattended = import ./unattended-key.nix lib cfg.git.unattendedSigningKey;
 in
 {
   programs.ssh = {
@@ -73,14 +76,13 @@ in
       # ssh 越しのシェルでは適用しない (remote-agent-forwarding)。IdentityAgent は
       # SSH_AUTH_SOCK を上書きするため、無条件に置くと転送された agent が使われず、
       # 承認が接続先の画面に出て止まる。SSH_CONNECTION があり、転送ソケットが実在する
-      # とき (ssh 越しのシェル、tmux) は適用しないので、ssh は既定どおり SSH_AUTH_SOCK
+      # とき (ssh 越しのシェル) は適用しないので、ssh は既定どおり SSH_AUTH_SOCK
       # (転送された agent) を使う。
       # 条件は git.nix の isForwarded (署名ラッパーと鍵を選ぶ keyCommand が共有) とそろえる。
       #
-      # - ソケットの実在も見るのは、tmux が detach で環境を戻さないため。ssh で attach
-      #   して切断した後も、セッションの環境 (と新しいペイン、tmux.nix のフック) には
-      #   古い SSH_CONNECTION と消えたソケットが残る。sshd は切断時にソケットを消すので、
-      #   無ければ 1Password に戻す。
+      # - ソケットの実在も見るのは、ssh 越しのシェルから起動して長く残るプロセス (nohup した
+      #   もの、ssh 越しに起動したアプリ) が、切断の後も古い SSH_CONNECTION を持つため。
+      #   sshd は切断時にソケットを消すので、無ければ 1Password に戻す。
       # - 公式の例は SSH_TTY で判定するが、TTY なしの実行 (ssh host 'git ...') では
       #   空になり誤判定する。
       # - $SSH_CONNECTION は引用符で囲む。Match exec は $SHELL (未設定なら /bin/sh)
@@ -91,6 +93,27 @@ in
         header = ''Match host * exec "[ ! -S \"$SSH_AUTH_SOCK\" ] || [ -z \"$SSH_CONNECTION\" ]"'';
         # 値に空白を含むので、生成される行でも引用符で囲む必要がある。
         IdentityAgent = ''"~/${onePasswordPaths.agentSocket}"'';
+      };
+    }
+    # --- github.com へのファイルの鍵 (orca-ready-core) ---
+    // lib.optionalAttrs (cfg.git.unattendedSigningKey != null) {
+      # 利用側が dotfiles.git.unattendedSigningKey で与えた鍵のファイル (秘密鍵と .pub) が
+      # 両方ある Mac では、github.com への ssh の認証にその鍵だけを使う。署名と同じ判定
+      # (unattended-key.nix。git.nix の署名のラッパーと keyCommand も同じものを埋め込む) で、
+      # ssh 越しかどうかは見ない (鍵のファイルが先)。鍵のファイルを置いた Mac では、手の操作も
+      # ssh 越しのシェルも、承認なしに push する。github.com 以外の接続先には使わない。
+      #
+      # - IdentitiesOnly と IdentityAgent none で agent を使わない。agent (1Password、
+      #   転送されたもの) の鍵が先に出ると、承認で止まる。
+      # - 1Password の Match より前に置く。ssh は同じキーワードの最初の値を採るので、
+      #   この IdentityAgent none が 1Password の IdentityAgent に勝つ。順は属性名の並びに
+      #   頼らず DAG で明示する。
+      # - option が null なら、このブロックを作らない。
+      githubKeyFile = lib.hm.dag.entryBefore [ "onePassword" ] {
+        header = unattended.sshMatchHeader;
+        IdentityFile = unattended.sshIdentityFile;
+        IdentitiesOnly = true;
+        IdentityAgent = "none";
       };
     };
   };
