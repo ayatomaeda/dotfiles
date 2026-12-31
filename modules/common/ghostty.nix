@@ -4,12 +4,21 @@
 # out-of-store symlink で置いていたが、宣言から生成する形に変えた
 # (retire-out-of-store-symlinks)。反映には Ghostty の再読み込みが要る点は
 # 以前と変わらない。
-{ ... }:
+{ pkgs, ... }:
 {
+  # 端末定義 (xterm-ghostty) だけを Nix で入れる。Ghostty から ssh でつないだ先のシェルは
+  # TERM=xterm-ghostty を受け取るが、Ghostty.app の中の定義は Ghostty が起動したシェルにしか
+  # 見えない。ここで入れると TERMINFO_DIRS の先に定義が置かれ、つないだ先でも引ける。
+  # 出力 terminfo は本体と分かれているので、Ghostty の本体は入らない。
+  # nixpkgs の ghostty は macOS では使えないので、macOS では ghostty-bin から取る。
+  home.packages = [
+    (if pkgs.stdenv.hostPlatform.isDarwin then pkgs.ghostty-bin else pkgs.ghostty).terminfo
+  ];
+
   programs.ghostty = {
     enable = true;
 
-    # **パッケージは入れない。** Ghostty は Homebrew の cask で入れる
+    # **本体のパッケージは入れない** (入れるのは上の端末定義だけ)。Ghostty は Homebrew の cask で入れる
     # (modules/darwin/homebrew.nix の "ghostty")。GUI アプリなので /Applications に
     # 置く必要がある。
     #
