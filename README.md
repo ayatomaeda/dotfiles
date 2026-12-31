@@ -170,12 +170,13 @@ Orca は、入れた直後は利用状況を送る設定になっている。**c
 
 ## 変更を試す、反映する
 
-core を変えたら、**push する前に利用側で**確かめる。利用側のリポジトリで、手元のクローンを指す:
+core を変えたら、**push する前に利用側で**確かめる。利用側のリポジトリで、core を編集した workspace を指す
+(編集しない手元のクローンを指すと、変更を含まないまま build が通る):
 
 ```sh
-$ nix eval --raw --override-input core path:../dotfiles \
+$ nix eval --raw --override-input core path:<core の workspace のパス> \
     '.#darwinConfigurations.<host>.config.system.build.toplevel.drvPath'
-$ darwin-rebuild build --flake . --override-input core path:../dotfiles
+$ darwin-rebuild build --flake . --override-input core path:<core の workspace のパス>
 ```
 
 **`--override-input` を付けたまま switch しない。** 動いている世代がどのコミットにも無い構成になる。
