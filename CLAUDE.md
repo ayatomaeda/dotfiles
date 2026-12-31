@@ -67,13 +67,14 @@ modules/common/    OS 非依存のユーザー設定
 
 **ファイル分割・モジュール化・値の options 化のように「振る舞いを変えない意図」の変更は、
 変更前後で `drvPath` が一致することを確認してから次へ進む。** このリポジトリはホストを持たないので、
-**利用側のリポジトリで**、手元のクローンを指して比べる。
+**利用側のリポジトリで**、core を編集した workspace を指して比べる (編集しない手元のクローンを指すと、
+変更を含まないまま一致する)。
 
 ```sh
 # 利用側のリポジトリで、変更前に記録
 nix eval --raw '.#darwinConfigurations.<host>.config.system.build.toplevel.drvPath'
 # 変更後 (このリポジトリの変更は未 commit でも git add してあれば見える)
-nix eval --raw --override-input core path:../dotfiles \
+nix eval --raw --override-input core path:<core の workspace のパス> \
   '.#darwinConfigurations.<host>.config.system.build.toplevel.drvPath'
 ```
 

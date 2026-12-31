@@ -1,6 +1,6 @@
 # 利用側の構成の手引き
 
-最終照合: 2026-12-12
+最終照合: 2027-01-01
 
 この文書は、core (このリポジトリ) を flake の input にする**利用側のリポジトリ**の作り方と運用を、所有者の家の
 構成 (private) を情報源にして書いたもの。各節は、家で採っている形、その理由 (退けた案や実測で踏んだ失敗)、
@@ -38,10 +38,10 @@ private なので読めない。
 ([`CLAUDE.md` の「適用のしかた」](../CLAUDE.md#適用のしかた))。
 
 **クローンの配置** — ghq の配置 (`~/git/github.com/<owner>/<repo>`) で、core のクローン (`dotfiles`) を利用側の
-クローンの**隣**に置く。隣にあることが、次の 2 つの前提になっている。
+クローンの隣に置く。このクローンは core の main の checkout で、次の 2 つに使う。**ここでは編集しない。**
 
-- エージェントに core の `CLAUDE.md` を読ませる場合の、利用側の `CLAUDE.md` の 1 行目の読み込み (`@../dotfiles/CLAUDE.md`)
-- core の変更を利用側で確かめるときの `--override-input core path:../dotfiles`
+- エージェントが読む core の `CLAUDE.md` の置き場所 (2 節の「`CLAUDE.md`」)
+- core を直すときの作業場所 (Orca の workspace) の元 (8 節)
 
 core のクローンは構成の build には要らない (input は lock した GitHub の版を読む)。
 
@@ -167,11 +167,15 @@ in
 
 ### `CLAUDE.md`
 
-エージェントに core の `CLAUDE.md` を読ませるなら、利用側の `CLAUDE.md` は 1 行目に `@../dotfiles/CLAUDE.md` を置いて
-core の `CLAUDE.md` を読み込み、その後に利用側に固有の事情 (構造、ホストの事情、エージェントの宣言の注意、適用のしかた)
-だけを書く。core の原則と
-[「踏むと痛い箇所」](../CLAUDE.md#踏むと痛い箇所)は写さない。読み込み先はクローンなので、lock を更新したら
+エージェントに core の `CLAUDE.md` を読ませるなら、利用側の `CLAUDE.md` の冒頭に、core の `CLAUDE.md` の場所 (core の
+クローンのパス) と、宣言を変える作業の前にそれを読むという指示を書く。その後に、利用側に固有の事情 (構造、ホストの
+事情、エージェントの宣言の注意、適用のしかた) だけを書く。core の原則と
+[「踏むと痛い箇所」](../CLAUDE.md#踏むと痛い箇所)は写さない。読む先はクローンなので、lock を更新したら
 core のクローンも pull する (6 節)。
+
+家は前に、1 行目の `@../dotfiles/CLAUDE.md` で読み込んでいたが、やめた。Claude Code は、リポジトリの外の `@` の
+読み込みを、プロジェクトのパスごとの承認の後にだけ読む。Orca の workspace は作るたびに新しいパスになるので、
+承認が毎回要る。core を直す workspace では、core の `CLAUDE.md` がそのリポジトリの文書として自動で読まれる。
 
 ### ホストを足すとき
 
@@ -375,12 +379,12 @@ $ brew install --cask --adopt <cask>     # 既存の .app を管理下に取り�
 ### core の変更を入れる
 
 - core の変更は、利用側で **lock を更新したコミット** (`nix flake update core`) から switch して入れる。
-  `--override-input core path:../dotfiles` は build と評価の確認だけに使い、付けたまま switch しない
+  `--override-input core path:<core の workspace のパス>` (8 節) は build と評価の確認だけに使い、付けたまま switch しない
   ([`README.md` の「変更を試す、反映する」](../README.md#変更を試す反映する))。
 - **switch は所有者が、マージした利用側のコミットから行う。** 利用側で作業する人かエージェントは `darwin-rebuild build`
   までを行う。
-- lock を更新したら core のクローンも pull する (`git -C ../dotfiles pull`)。lock とずれても構成には影響しないが、
-  エージェントに core の `CLAUDE.md` を読ませているなら、その読み込み先が古くなる。
+- lock を更新したら core のクローンも pull する (`git -C <core のクローンのパス> pull`)。lock とずれても構成には
+  影響しないが、エージェントに core の `CLAUDE.md` を読ませているなら、読む先が古くなる。
 
 ### lock を上げると起きること (`orca-ready-core` の後)
 
@@ -488,7 +492,8 @@ PR の本文は lock のコミットの本文、token の優先順位、`GITHUB_
 
 ## 8. core を直したいとき
 
-- core のクローンで編集し、利用側から `--override-input core path:../dotfiles` で評価と build を確かめ
+- core のクローンでは編集せず、そこから作った Orca の workspace で編集する。利用側から
+  `--override-input core path:<core の workspace のパス>` で評価と build を確かめ
   ([`README.md` の「変更を試す、反映する」](../README.md#変更を試す反映する))、core に PR を出す。マージした後、
   利用側で lock を更新する。振る舞いを変えない意図の変更は、利用側の全ホストで `drvPath` を照合する。
 - **core は public。** 公開の決まりは [`CLAUDE.md` の「public のリポジトリとしての決まり」](../CLAUDE.md#public-のリポジトリとしての決まり)。
@@ -515,7 +520,7 @@ PR の本文は lock のコミットの本文、token の優先順位、`GITHUB_
 - 家のサーバーへの ssh の接続先
 - 家のクラスタへの接続の宣言 (kubeconfig の接続先と OIDC の認証方式を宣言から生成し、kubectl が書き込む値は
   書き込める別のファイルに置く形)
-- core への公開の前の検査 (私的な語の一覧、core のクローンの pre-push フック、エージェントの `gh` の書き込みの
+- core への公開の前の検査 (私的な語の一覧、core のクローンとそこから作った workspace で効く pre-push フック、エージェントの `gh` の書き込みの
   検査、core の毎日の走査)
 - 対象外にしたホストとその理由の記録
 - 家の個別の鍵の項目名と、agent を転送するホストの組

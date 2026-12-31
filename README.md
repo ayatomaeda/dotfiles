@@ -131,7 +131,9 @@ core は、特定のエージェント製品の設定 (Claude Code の `settings
 自分の構成に書く。`jq` / `ripgrep` / `fd` は、どのエージェントでも使う道具として core にある。
 core に置かないのは特定のエージェント製品のためだけにあるものに限り、複数のエージェントで使う道具は core に置いてよい。
 エージェントが MCP で操作するブラウザ (cask `browseros-neo`) はこれに当たり、MCP を話すどのエージェントからも
-使えるので core の cask にある。MCP の接続の宣言は、使う利用側がエージェントの設定に書く。
+使えるので core の cask にある。利用側は MCP の接続を宣言しない。
+MCP の登録と skill は、環境ごとにアプリの MCP の画面の「Connect」で書かせる (アプリがエージェントの設定ファイルに
+自分で書き、消しても書き戻すので、宣言を足すと登録が二重になる)。
 エージェントを並べて動かす作業場所の Orca (cask `orca`、下の「Orca」) も、どのエージェントを並べるかによらず使うので
 core の cask にある。Orca の中で動かすエージェントの設定 (エージェント向けの skill、エージェントの設定) は、使う利用側が持つ。
 
@@ -168,12 +170,13 @@ Orca は、入れた直後は利用状況を送る設定になっている。**c
 
 ## 変更を試す、反映する
 
-core を変えたら、**push する前に利用側で**確かめる。利用側のリポジトリで、手元のクローンを指す:
+core を変えたら、**push する前に利用側で**確かめる。利用側のリポジトリで、core を編集した workspace を指す
+(編集しない手元のクローンを指すと、変更を含まないまま build が通る):
 
 ```sh
-$ nix eval --raw --override-input core path:../dotfiles \
+$ nix eval --raw --override-input core path:<core の workspace のパス> \
     '.#darwinConfigurations.<host>.config.system.build.toplevel.drvPath'
-$ darwin-rebuild build --flake . --override-input core path:../dotfiles
+$ darwin-rebuild build --flake . --override-input core path:<core の workspace のパス>
 ```
 
 **`--override-input` を付けたまま switch しない。** 動いている世代がどのコミットにも無い構成になる。
