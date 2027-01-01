@@ -4,17 +4,20 @@
 # out-of-store symlink で置いていたが、宣言から生成する形に変えた
 # (retire-out-of-store-symlinks)。反映には Ghostty の再読み込みが要る点は
 # 以前と変わらない。
-{ lib, pkgs, ... }:
+{ pkgs, ... }:
 {
-  # 端末定義 (xterm-ghostty) だけを Nix で入れる。Ghostty から ssh でつないだ先のシェルは
+  # 端末定義 (xterm-ghostty) だけを ~/.terminfo に置く。Ghostty から ssh でつないだ先のシェルは
   # TERM=xterm-ghostty を受け取るが、Ghostty.app の中の定義は Ghostty が起動したシェルにしか
-  # 見えない。ここで入れると TERMINFO_DIRS の先に定義が置かれ、つないだ先でも引ける。
+  # 見えない。
+  # profile の share/terminfo (home.packages) に置くのでは足りない。macOS の zsh は起動した時点で
+  # 定義を探し、見つからないと、後から TERMINFO_DIRS を設定し直しても探し直しに失敗して、
+  # ログインのたびに警告を出す。~/.terminfo は環境変数が無くても最初から探される。
   # 出力 terminfo は本体と分かれているので、Ghostty の本体は入らない。
   # nixpkgs の ghostty は macOS では使えないので、macOS では ghostty-bin から取る。
-  # lowPrio は、利用側が ncurses を入れたときの衝突を避けるため (ncurses も ghostty の定義を持つ)。
-  home.packages = [
-    (lib.lowPrio (if pkgs.stdenv.hostPlatform.isDarwin then pkgs.ghostty-bin else pkgs.ghostty).terminfo)
-  ];
+  home.file.".terminfo" = {
+    source = "${(if pkgs.stdenv.hostPlatform.isDarwin then pkgs.ghostty-bin else pkgs.ghostty).terminfo}/share/terminfo";
+    recursive = true;
+  };
 
   programs.ghostty = {
     enable = true;
